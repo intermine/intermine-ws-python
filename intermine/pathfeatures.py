@@ -4,18 +4,15 @@ PATTERN_STR = "^(?:\\w+\\.)*\\w+$"
 PATH_PATTERN = re.compile(PATTERN_STR)
 
 
-class PathFeature(object):
+class PathFeature:
     def __init__(self, path):
         if path is None:
             raise ValueError("path must not be None")
-        try:
-            path = path.name
-        except Exception:
-            pass
+        path = getattr(path, "name", path)
         if not PATH_PATTERN.match(path):
             raise TypeError(
-                "Path '" + path +
-                "' does not match expected pattern" + PATTERN_STR)
+                "Path '" + path + "' does not match expected pattern" + PATTERN_STR
+            )
         self.path = path
 
     def __repr__(self):
@@ -25,7 +22,7 @@ class PathFeature(object):
         return str(self.path)
 
     def to_dict(self):
-        return {'path': self.path}
+        return {"path": self.path}
 
     @property
     def child_type(self):
@@ -33,36 +30,35 @@ class PathFeature(object):
 
 
 class Join(PathFeature):
-    valid_join_styles = ['OUTER', 'INNER']
+    valid_join_styles = ("OUTER", "INNER")
     INNER = "INNER"
     OUTER = "OUTER"
-    child_type = 'join'
+    child_type = "join"
 
-    def __init__(self, path, style='OUTER'):
+    def __init__(self, path, style="OUTER"):
         if style.upper() not in Join.valid_join_styles:
             raise TypeError("Unknown join style: " + style)
         self.style = style.upper()
-        super(Join, self).__init__(path)
+        super().__init__(path)
 
     def to_dict(self):
-        d = super(Join, self).to_dict()
+        d = super().to_dict()
         d.update(style=self.style)
         return d
 
     def __repr__(self):
-        return('<' + self.__class__.__name__
-               + ' '.join([':', self.path, self.style]) + '>')
+        return "<" + self.__class__.__name__ + f": {self.path} {self.style}" + ">"
 
 
 class PathDescription(PathFeature):
-    child_type = 'pathDescription'
+    child_type = "pathDescription"
 
     def __init__(self, path, description):
         self.description = description
-        super(PathDescription, self).__init__(path)
+        super().__init__(path)
 
     def to_dict(self):
-        d = super(PathDescription, self).to_dict()
+        d = super().to_dict()
         d.update(description=self.description)
         return d
 
@@ -73,16 +69,15 @@ class SortOrder(PathFeature):
     DIRECTIONS = frozenset(["asc", "desc"])
 
     def __init__(self, path, order):
-        try:
+        if isinstance(order, str):
             order = order.lower()
-        except Exception:
-            pass
 
         if order not in self.DIRECTIONS:
-            raise TypeError("Order must be one of " + str(self.DIRECTIONS)
-                            + " - not " + order)
+            raise TypeError(
+                "Order must be one of " + str(self.DIRECTIONS) + " - not " + order
+            )
         self.order = order
-        super(SortOrder, self).__init__(path)
+        super().__init__(path)
 
     def __str__(self):
         return self.path + " " + self.order
@@ -91,7 +86,7 @@ class SortOrder(PathFeature):
         return str(self)
 
 
-class SortOrderList(object):
+class SortOrderList:
     """
     A container implementation for holding sort orders
     ==================================================
@@ -120,11 +115,14 @@ class SortOrderList(object):
                 self.sort_orders.append(SortOrder(*so))
             else:
                 raise TypeError(
-                        "Sort orders must be either SortOrder instances,"
-                        + " or tuples of arguments: I got:" + so + sos)
+                    "Sort orders must be either SortOrder instances,"
+                    + " or tuples of arguments: I got:"
+                    + so
+                    + sos
+                )
 
     def __repr__(self):
-        return '<' + self.__class__.__name__ + ': [' + str(self) + ']>'
+        return "<" + self.__class__.__name__ + ": [" + str(self) + "]>"
 
     def __str__(self):
         return " ".join(map(str, self.sort_orders))

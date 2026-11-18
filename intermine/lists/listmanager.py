@@ -1,12 +1,10 @@
-#!/usr/bin/python
-# -*- coding: utf-8 -*-
-
-import weakref
-import logging
-import json
 import codecs
+import json
+import logging
+import weakref
 from functools import partial
-from contextlib import closing
+from os import PathLike
+from os.path import isfile
 from urllib.parse import urlencode
 
 from intermine.errors import WebserviceError
@@ -15,8 +13,7 @@ from intermine.lists.list import List
 logging.basicConfig()
 
 
-class ListManager(object):
-
+class ListManager:
     """
     A Class for Managing List Content and Operations
     ================================================
@@ -35,14 +32,14 @@ class ListManager(object):
     your own names each time and are confident that these will not conflict.
     """
 
-    LOG = logging.getLogger('listmanager')
-    DEFAULT_LIST_NAME = 'my_list'
-    DEFAULT_DESCRIPTION = 'List created with Python client library'
+    LOG = logging.getLogger("listmanager")
+    DEFAULT_LIST_NAME = "my_list"
+    DEFAULT_DESCRIPTION = "List created with Python client library"
 
-    INTERSECTION_PATH = '/lists/intersect/json'
-    UNION_PATH = '/lists/union/json'
-    DIFFERENCE_PATH = '/lists/diff/json'
-    SUBTRACTION_PATH = '/lists/subtract/json'
+    INTERSECTION_PATH = "/lists/intersect/json"
+    UNION_PATH = "/lists/union/json"
+    DIFFERENCE_PATH = "/lists/diff/json"
+    SUBTRACTION_PATH = "/lists/subtract/json"
 
     def __init__(self, service):
         self.service = weakref.proxy(service)
@@ -58,16 +55,14 @@ class ListManager(object):
         url = self.service.root + self.service.LIST_PATH
         data = self.service.opener.read(url)
         list_info = json.loads(data)
-        self.LOG.debug('LIST INFO: {0}'.format(list_info))
-        if not list_info.get('wasSuccessful'):
-            raise ListServiceError(list_info.get('error'))
-        for l in list_info['lists']:
-
+        self.LOG.debug(f"LIST INFO: {list_info}")
+        if not list_info.get("wasSuccessful"):
+            raise ListServiceError(list_info.get("error"))
+        for l in list_info["lists"]:
             # Workaround for python 2.6 unicode key issues
 
             l = ListManager.safe_dict(l)
-            self.lists[l['name']] = List(service=self.service,
-                                         manager=self, **l)
+            self.lists[l["name"]] = List(service=self.service, manager=self, **l)
 
     @staticmethod
     def safe_dict(d):
@@ -125,9 +120,9 @@ class ListManager(object):
 
         self.refresh_lists()
         list_names = self.get_all_list_names()
-        self.LOG.debug('CURRENT LIST NAMES: {0}'.format(list_names))
+        self.LOG.debug(f"CURRENT LIST NAMES: {list_names}")
         counter = 1
-        get_name = partial('{0}_{1}'.format, self.DEFAULT_LIST_NAME)
+        get_name = partial("{0}_{1}".format, self.DEFAULT_LIST_NAME)
         name = get_name(counter)
         while name in list_names:
             counter += 1
@@ -138,15 +133,14 @@ class ListManager(object):
     def _get_listable_query(self, queryable):
         q = queryable.to_query()
         if not q.views:
-            q.add_view(q.root.name + '.id')
+            q.add_view(q.root.name + ".id")
         else:
-
             # Check to see if the class of the selected items is
             # unambiguous
 
-            up_to_attrs = set(v[0:v.rindex('.')] for v in q.views)
+            up_to_attrs = {v[0 : v.rindex(".")] for v in q.views}
             if len(up_to_attrs) == 1:
-                q.select(up_to_attrs.pop() + '.id')
+                q.select(up_to_attrs.pop() + ".id")
         return q
 
     def _create_list_from_queryable(
@@ -160,9 +154,9 @@ class ListManager(object):
         q = self._get_listable_query(queryable)
         uri = q.get_list_upload_uri()
         params = q.to_query_params()
-        params['listName'] = name
-        params['description'] = description
-        params['tags'] = ';'.join(tags)
+        params["listName"] = name
+        params["description"] = description
+        params["tags"] = ";".join(tags)
         form = urlencode(params)
         resp = self.service.opener.open(uri, form)
         data = resp.read()
@@ -172,11 +166,11 @@ class ListManager(object):
     def create_list(
         self,
         content,
-        list_type='',
+        list_type="",
         name=None,
         description=None,
-        tags=[],
-        add=[],
+        tags=(),
+        add=(),
         organism=None,
     ):
         """
@@ -234,35 +228,26 @@ class ListManager(object):
 
         if name is None:
             name = self.get_unused_list_name()
-        if len(content) <= 0:
-            print("Lists must have one or more elements"
-                  " - the current list has 0")
-            print("Please create a valid list with at least one "
-                  "element and create the list again.")
-            return
-
         item_content = content
 
         if organism:
-
             # If an organism name is given, create a query
 
             from intermine.webservice import Service
+
             service = Service(self.service.root)
             query = service.new_query(list_type)
 
             # add organism constraint to the query
 
             if isinstance(organism, list):
-                query.add_constraint('{0}.organism.name'.format(list_type),
-                                     'ONE OF', organism)
+                query.add_constraint(f"{list_type}.organism.name", "ONE OF", organism)
             else:
-                query.add_constraint('organism', 'LOOKUP', organism)
+                query.add_constraint("organism", "LOOKUP", organism)
             if isinstance(item_content, list):
-
                 # If symbols are given
 
-                query.add_constraint('symbol', 'ONE OF', item_content)
+                query.add_constraint("symbol", "ONE OF", item_content)
 
             # If one wants to create a list while
             # specifying an organism, then a content should not be
@@ -270,43 +255,43 @@ class ListManager(object):
 
             item_content = query
 
-        try:
-            ids = item_content.read()  # File like thing
-        except AttributeError:
-            try:
-                with closing(codecs.open(item_content, 'r', 'UTF-8'
-                                         )) as c:  # File name
-                    ids = c.read()
-            except (TypeError, IOError):
-                try:
-                    ids = item_content.strip()  # Stringy thing
-                except AttributeError:
-                    try:  # Queryable
-                        return self._create_list_from_queryable(
-                            item_content, name,
-                            description, tags)
-                    except AttributeError:
-                        try:  # Array of idents
-                            idents = iter(item_content)
-                            ids = '\n'.join(
-                                map('"{0}"'.format, idents))
-                        except AttributeError:
-                            raise TypeError('Cannot create list from '
-                                            + repr(item_content))
+        if hasattr(item_content, "to_query"):
+            return self._create_list_from_queryable(
+                item_content, name, description, tags
+            )
+        ids = self._read_identifiers(item_content)
+        if not ids.strip():
+            raise ValueError("Lists must have one or more identifiers")
 
         uri = self.service.root + self.service.LIST_CREATION_PATH
         query_form = {
-            'name': name,
-            'type': list_type,
-            'description': description,
-            'tags': ';'.join(tags),
+            "name": name,
+            "type": list_type,
+            "description": description,
+            "tags": ";".join(tags),
         }
         if len(add):
-            query_form['add'] = [x.lower() for x in add if x]
+            query_form["add"] = [x.lower() for x in add if x]
 
-        uri += '?' + urlencode(query_form, doseq=True)
+        uri += "?" + urlencode(query_form, doseq=True)
         data = self.service.opener.post_plain_text(uri, ids)
         return self.parse_list_upload_response(data)
+
+    @staticmethod
+    def _read_identifiers(content):
+        if hasattr(content, "read"):
+            ids = content.read()
+            return ids.decode("utf8") if isinstance(ids, bytes) else ids
+        if (
+            isinstance(content, PathLike)
+            or isinstance(content, str)
+            and isfile(content)
+        ):
+            with codecs.open(content, "r", "UTF-8") as source:
+                return source.read()
+        if isinstance(content, str):
+            return content.strip()
+        return "\n".join(f'"{identifier}"' for identifier in content)
 
     def parse_list_upload_response(self, response):
         """
@@ -315,18 +300,17 @@ class ListManager(object):
         """
 
         try:
-            response_data = json.loads(response.decode('utf8'))
+            response_data = json.loads(response.decode("utf8"))
         except ValueError:
-            raise ListServiceError('Error parsing response: '
-                                   + response)
+            raise ListServiceError("Error parsing response: " + response)
 
-        if not response_data.get('wasSuccessful'):
-            raise ListServiceError(response_data.get('error'))
+        if not response_data.get("wasSuccessful"):
+            raise ListServiceError(response_data.get("error"))
 
-        self.LOG.debug('response data: {0}'.format(response_data))
+        self.LOG.debug(f"response data: {response_data}")
         self.refresh_lists()
-        new_list = self.get_list(response_data['listName'])
-        failed_matches = response_data.get('unmatchedIdentifiers')
+        new_list = self.get_list(response_data["listName"])
+        failed_matches = response_data.get("unmatchedIdentifiers")
         new_list._add_failed_matches(failed_matches)
         return new_list
 
@@ -341,17 +325,16 @@ class ListManager(object):
             else:
                 name = str(l)
             if name not in all_names:
-                self.LOG.debug(
-                    '{0} does not exist - skipping'.format(name))
+                self.LOG.debug(f"{name} does not exist - skipping")
                 continue
-            self.LOG.debug('deleting {0}'.format(name))
+            self.LOG.debug(f"deleting {name}")
             uri = self.service.root + self.service.LIST_PATH
-            query_form = {'name': name}
-            uri += '?' + urlencode(query_form)
+            query_form = {"name": name}
+            uri += "?" + urlencode(query_form)
             response = self.service.opener.delete(uri)
-            response_data = json.loads(response.decode('utf8'))
-            if not response_data.get('wasSuccessful'):
-                raise ListServiceError(response_data.get('error'))
+            response_data = json.loads(response.decode("utf8"))
+            if not response_data.get("wasSuccessful"):
+                raise ListServiceError(response_data.get("error"))
         self.refresh_lists()
 
     def remove_tags(self, to_remove_from, tags):
@@ -363,10 +346,10 @@ class ListManager(object):
         """
 
         uri = self.service.root + self.service.LIST_TAG_PATH
-        form = {'name': to_remove_from.name, 'tags': ';'.join(tags)}
-        uri += '?' + urlencode(form)
+        form = {"name": to_remove_from.name, "tags": ";".join(tags)}
+        uri += "?" + urlencode(form)
         body = self.service.opener.delete(uri)
-        return self._body_to_json(body)['tags']
+        return self._body_to_json(body)["tags"]
 
     def add_tags(self, to_tag, tags):
         """
@@ -377,11 +360,11 @@ class ListManager(object):
         """
 
         uri = self.service.root + self.service.LIST_TAG_PATH
-        form = {'name': to_tag.name, 'tags': ';'.join(tags)}
+        form = {"name": to_tag.name, "tags": ";".join(tags)}
         resp = self.service.opener.open(uri, urlencode(form))
         body = resp.read()
         resp.close()
-        return self._body_to_json(body)['tags']
+        return self._body_to_json(body)["tags"]
 
     def get_tags(self, im_list):
         """
@@ -392,20 +375,20 @@ class ListManager(object):
         """
 
         uri = self.service.root + self.service.LIST_TAG_PATH
-        form = {'name': im_list.name}
-        uri += '?' + urlencode(form)
+        form = {"name": im_list.name}
+        uri += "?" + urlencode(form)
         resp = self.service.opener.open(uri)
         body = resp.read()
         resp.close()
-        return self._body_to_json(body)['tags']
+        return self._body_to_json(body)["tags"]
 
     def _body_to_json(self, body):
         try:
-            data = json.loads(body.decode('utf8'))
+            data = json.loads(body.decode("utf8"))
         except ValueError:
-            raise ListServiceError('Error parsing response: ' + body)
-        if not data.get('wasSuccessful'):
-            raise ListServiceError(data.get('error'))
+            raise ListServiceError("Error parsing response: " + body)
+        if not data.get("wasSuccessful"):
+            raise ListServiceError(data.get("error"))
         return data
 
     def __enter__(self):
@@ -418,8 +401,7 @@ class ListManager(object):
         traceback,
     ):
 
-        self.LOG.debug('Exiting context - deleting {0}'.format(
-            self._temp_lists))
+        self.LOG.debug(f"Exiting context - deleting {self._temp_lists}")
         self.delete_temporary_lists()
 
     def delete_temporary_lists(self):
@@ -436,7 +418,7 @@ class ListManager(object):
         lists,
         name=None,
         description=None,
-        tags=[],
+        tags=(),
     ):
         """
         Calculate the intersection of a given set of lists, and return the
@@ -445,7 +427,7 @@ class ListManager(object):
 
         return self._do_operation(
             self.INTERSECTION_PATH,
-            'Intersection',
+            "Intersection",
             lists,
             name,
             description,
@@ -457,7 +439,7 @@ class ListManager(object):
         lists,
         name=None,
         description=None,
-        tags=[],
+        tags=(),
     ):
         """
         Calculate the union of a given set of lists,
@@ -466,7 +448,7 @@ class ListManager(object):
 
         return self._do_operation(
             self.UNION_PATH,
-            'Union',
+            "Union",
             lists,
             name,
             description,
@@ -478,7 +460,7 @@ class ListManager(object):
         lists,
         name=None,
         description=None,
-        tags=[],
+        tags=(),
     ):
         """
         Calculate the symmetric difference of a given set of lists,
@@ -487,7 +469,7 @@ class ListManager(object):
 
         return self._do_operation(
             self.DIFFERENCE_PATH,
-            'Difference',
+            "Difference",
             lists,
             name,
             description,
@@ -500,7 +482,7 @@ class ListManager(object):
         rights,
         name=None,
         description=None,
-        tags=[],
+        tags=(),
     ):
         """
         Calculate the subtraction of rights from lefts,
@@ -510,18 +492,24 @@ class ListManager(object):
         left_names = self.make_list_names(lefts)
         right_names = self.make_list_names(rights)
         if description is None:
-            description = 'Subtraction of ' + ' and '.join(right_names) \
-                + ' from ' + ' and '.join(left_names)
+            description = (
+                "Subtraction of "
+                + " and ".join(right_names)
+                + " from "
+                + " and ".join(left_names)
+            )
         if name is None:
             name = self.get_unused_list_name()
         uri = self.service.root + self.SUBTRACTION_PATH
-        uri += '?' + urlencode({
-            'name': name,
-            'description': description,
-            'references': ';'.join(left_names),
-            'subtract': ';'.join(right_names),
-            'tags': ';'.join(tags),
-        })
+        uri += "?" + urlencode(
+            {
+                "name": name,
+                "description": description,
+                "references": ";".join(left_names),
+                "subtract": ";".join(right_names),
+                "tags": ";".join(tags),
+            }
+        )
         resp = self.service.opener.open(uri)
         data = resp.read()
         resp.close()
@@ -539,17 +527,18 @@ class ListManager(object):
 
         list_names = self.make_list_names(lists)
         if description is None:
-            description = operation + ' of ' + \
-                ' and '.join(list_names)
+            description = operation + " of " + " and ".join(list_names)
         if name is None:
             name = self.get_unused_list_name()
         uri = self.service.root + path
-        uri += '?' + urlencode({
-            'name': name,
-            'lists': ';'.join(list_names),
-            'description': description,
-            'tags': ';'.join(tags),
-        })
+        uri += "?" + urlencode(
+            {
+                "name": name,
+                "lists": ";".join(list_names),
+                "description": description,
+                "tags": ";".join(tags),
+            }
+        )
         resp = self.service.opener.open(uri)
         data = resp.read()
         resp.close()
@@ -559,22 +548,16 @@ class ListManager(object):
         """Turn a list of things into a list of list names"""
 
         list_names = []
-        for l in lists:
-            try:
-                t = l.list_type
-                list_names.append(l.name)
-            except AttributeError:
-                try:
-                    m = l.model
-                    list_names.append(self.create_list(l).name)
-                except AttributeError:
-                    list_names.append(str(l))
+        for item in lists:
+            if isinstance(item, List):
+                list_names.append(item.name)
+            elif hasattr(item, "to_query"):
+                list_names.append(self.create_list(item).name)
+            else:
+                list_names.append(str(item))
 
         return list_names
 
 
 class ListServiceError(WebserviceError):
-
     """Errors thrown when something goes wrong with list requests"""
-
-    pass

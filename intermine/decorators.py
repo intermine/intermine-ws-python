@@ -1,4 +1,5 @@
 from functools import wraps
+
 from intermine.errors import ServiceError
 
 

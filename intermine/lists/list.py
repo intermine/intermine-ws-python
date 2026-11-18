@@ -1,13 +1,15 @@
-import weakref
 import logging
-import codecs
+import weakref
+from contextlib import closing
+from os import PathLike
 from urllib.parse import urlencode
 
-from intermine.results import JSONIterator, EnrichmentLine
-from intermine.model import ConstraintNode
 from intermine.errors import ServiceError
+from intermine.model import ConstraintNode
+from intermine.results import EnrichmentLine, JSONIterator
 
-class List(object):
+
+class List:
     """
     Class for representing a List on an InterMine Webservice
     ========================================================
@@ -67,7 +69,7 @@ class List(object):
 
     """
 
-    LOG = logging.getLogger('List')
+    LOG = logging.getLogger("List")
 
     def __init__(self, **args):
         """
@@ -91,17 +93,15 @@ class List(object):
             self._is_authorized = args.get("authorized")
             self._status = args.get("status")
 
-            if self._is_authorized is None: self._is_authorized = True
+            if self._is_authorized is None:
+                self._is_authorized = True
 
-            if "tags" in args:
-                tags = args["tags"]
-            else:
-                tags = []
+            tags = args.get("tags", [])
 
             self._tags = frozenset(tags)
         except KeyError:
             raise ValueError("Missing argument")
-        self.unmatched_identifiers = set([])
+        self.unmatched_identifiers = set()
 
     @property
     def date_created(self):
@@ -152,15 +152,12 @@ class List(object):
         if self._name == new_name:
             return
         uri = self._service.root + self._service.LIST_RENAME_PATH
-        params = {
-            "oldname": self._name,
-            "newname": new_name
-        }
+        params = {"oldname": self._name, "newname": new_name}
         uri += "?" + urlencode(params)
         resp = self._service.opener.open(uri)
         data = resp.read()
         resp.close()
-        new_list = self._manager.parse_list_upload_response(data)
+        self._manager.parse_list_upload_response(data)
         self._name = new_name
 
     def del_name(self):
@@ -241,12 +238,12 @@ class List(object):
         c = 1
         for i in self:
             s = str(i)
-            print("Row {}:".format(c))
+            print(f"Row {c}:")
             c += 1
             k = 0
-            while s[k] != '(':
+            while s[k] != "(":
                 k += 1
-            s = s[k+1:]
+            s = s[k + 1 :]
             s = s.split(",")
             for j in s:
                 print(j.strip())
@@ -259,14 +256,16 @@ class List(object):
     def __getitem__(self, index):
         """Get a member of this list by index"""
         if not isinstance(index, int):
-            raise IndexError("Expected an integer key - got %s" % (index))
-        if index < 0: # handle negative indices.
+            raise IndexError(f"Expected an integer key - got {index}")
+        if index < 0:  # handle negative indices.
             i = self.size + index
         else:
             i = index
 
         if i not in range(self.size):
-            raise IndexError("%d is not a valid index for a list of size %d" % (index, self.size))
+            raise IndexError(
+                f"{index} is not a valid index for a list of size {self.size}"
+            )
 
         return self.to_query().first(start=i, row="jsonobjects")
 
@@ -281,7 +280,9 @@ class List(object):
         Intersect this list and another, and replace this list with the result of the
         intersection
         """
-        intersection = self._manager.intersect([self, other], description=self.description, tags=self.tags)
+        intersection = self._manager.intersect(
+            [self, other], description=self.description, tags=self.tags
+        )
         self.delete()
         intersection.name = self.name
         return intersection
@@ -306,29 +307,23 @@ class List(object):
 
     def _do_append(self, content):
         name = self.name
-        data = None
-
-        try:
-            ids = codecs.open(content, 'r', 'UTF-8').read()
-        except (TypeError, IOError):
-            if hasattr(content, 'strip') and hasattr(content, 'encode'):
-                ids = content # probably a string.
-            else:
-                try:
-                    ids = "\n".join(map(lambda x: '"' + x + '"', iter(content)))
-                except TypeError:
-                    content = self._manager._get_listable_query(content)
-                    uri = content.get_list_append_uri()
-                    params = content.to_query_params()
-                    params["listName"] = name
-                    params["path"] = None
-                    form = urlencode(params)
-                    resp = self._service.opener.open(uri, form)
-                    data = resp.read()
-
-        if data is None:
+        if hasattr(content, "to_query"):
+            query = self._manager._get_listable_query(content)
+            params = query.to_query_params()
+            params["listName"] = name
+            params["path"] = None
+            with closing(
+                self._service.opener.open(
+                    query.get_list_append_uri(), urlencode(params)
+                )
+            ) as response:
+                data = response.read()
+        else:
+            ids = self._manager._read_identifiers(content)
+            if not ids.strip():
+                raise ValueError("Lists must have one or more identifiers")
             uri = self._service.root + self._service.LIST_APPENDING_PATH
-            query_form = {'name': name}
+            query_form = {"name": name}
             uri += "?" + urlencode(query_form)
             data = self._service.opener.post_plain_text(uri, ids)
 
@@ -339,12 +334,29 @@ class List(object):
 
     def append(self, appendix):
         """Append the arguments to this list"""
-        try:
-            return self._do_append(self._manager.union(appendix))
-        except:
-            return self._do_append(appendix)
+        if (
+            not isinstance(appendix, (str, PathLike))
+            and not hasattr(appendix, "read")
+            and not hasattr(appendix, "to_query")
+        ):
+            appendix = list(appendix)
+            if appendix and all(
+                hasattr(item, "to_query")
+                or isinstance(item, str)
+                and self._manager.get_list(item) is not None
+                for item in appendix
+            ):
+                appendix = self._manager.union(appendix)
+        return self._do_append(appendix)
 
-    def calculate_enrichment(self, widget, background = None, correction = "Holm-Bonferroni", maxp = 0.05, filter = ''):
+    def calculate_enrichment(
+        self,
+        widget,
+        background=None,
+        correction="Holm-Bonferroni",
+        maxp=0.05,
+        filter="",
+    ):
         """
         Perform an enrichment calculation on this list
         ==============================================
@@ -369,10 +381,18 @@ class List(object):
         """
         if self._service.version < 8:
             raise ServiceError("This service does not support enrichment requests")
-        params = dict(list = self.name, widget = widget, correction = correction, maxp = maxp, filter = filter)
+        params = {
+            "list": self.name,
+            "widget": widget,
+            "correction": correction,
+            "maxp": maxp,
+            "filter": filter,
+        }
         if background is not None:
             if self._service.version < 11:
-                raise ServiceError("This service does not support custom background populations")
+                raise ServiceError(
+                    "This service does not support custom background populations"
+                )
             params["population"] = background
         form = urlencode(params)
         uri = self._service.root + self._service.LIST_ENRICHMENT_PATH
@@ -385,7 +405,9 @@ class List(object):
 
     def __ixor__(self, other):
         """Calculate the symmetric difference of this list and another and replace this list with the result"""
-        diff = self._manager.xor([self, other], description=self.description, tags=self.tags)
+        diff = self._manager.xor(
+            [self, other], description=self.description, tags=self.tags
+        )
         self.delete()
         diff.name = self.name
         return diff
@@ -396,7 +418,9 @@ class List(object):
 
     def __isub__(self, other):
         """Replace this list with the subtraction of the other from this list"""
-        subtr = self._manager.subtract([self], [other], description=self.description, tags=self.tags)
+        subtr = self._manager.subtract(
+            [self], [other], description=self.description, tags=self.tags
+        )
         self.delete()
         subtr.name = self.name
         return subtr

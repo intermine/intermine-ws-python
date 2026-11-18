@@ -1,10 +1,11 @@
-from xml.dom import minidom
-import weakref
-import re
 import logging
+import re
+import weakref
 from functools import reduce
+from xml.dom import minidom
+from xml.parsers.expat import ExpatError
 
-from intermine.util import openAnything, ReadableException
+from intermine.util import ReadableException, openAnything
 
 logging.basicConfig()
 
@@ -23,7 +24,7 @@ __license__ = "LGPL"
 __contact__ = "dev@intermine.org"
 
 
-class Field(object):
+class Field:
     """
     A class representing columns on database tables
     ===============================================
@@ -103,7 +104,7 @@ class Field(object):
 
     @property
     def fieldtype(self):
-        raise Exception("Fields should never be directly instantiated")
+        raise NotImplementedError("Fields should never be directly instantiated")
 
 
 class Attribute(Field):
@@ -145,7 +146,7 @@ class Reference(Field):
 
         """
         self.reverse_reference_name = reverse_ref
-        super(Reference, self).__init__(name, type_name, class_origin)
+        super().__init__(name, type_name, class_origin)
         self.reverse_reference = None
 
     def __repr__(self):
@@ -155,12 +156,11 @@ class Reference(Field):
 
         @rtype: str
         """
-        s = super(Reference, self).__repr__()
+        s = super().__repr__()
         if self.reverse_reference is None:
             return s
         else:
-            return (s + ", which links back to this as " +
-                    self.reverse_reference.name)
+            return s + ", which links back to this as " + self.reverse_reference.name
 
     @property
     def fieldtype(self):
@@ -177,8 +177,7 @@ class Collection(Reference):
 
     def __repr__(self):
         """Return a string representation"""
-        ret = super(Collection, self).__repr__().replace(
-            " is a ", " is a group of ")
+        ret = super().__repr__().replace(" is a ", " is a group of ")
         if self.reverse_reference is None:
             return ret + " objects"
         else:
@@ -189,7 +188,7 @@ class Collection(Reference):
         return "collection"
 
 
-class Class(object):
+class Class:
     """
     An abstraction of database tables in the data model
     ===================================================
@@ -249,10 +248,14 @@ class Class(object):
             self.field_dict["id"] = id_field
 
     def __repr__(self):
-        return "<%s.%s %s.%s>" % (self.__module__, self.__class__.__name__,
-                                  self.model.package_name if
-                                  hasattr(self.model, 'package_name')
-                                  else "__test__", self.name)
+        return "<{}.{} {}.{}>".format(
+            self.__module__,
+            self.__class__.__name__,
+            self.model.package_name
+            if hasattr(self.model, "package_name")
+            else "__test__",
+            self.name,
+        )
 
     @property
     def fields(self):
@@ -265,12 +268,10 @@ class Class(object):
 
         @rtype: list(L{Field})
         """
-        return sorted(list(self.field_dict.values()),
-                      key=lambda field: field.name)
+        return sorted(self.field_dict.values(), key=lambda field: field.name)
 
     def __iter__(self):
-        for f in list(self.field_dict.values()):
-            yield f
+        yield from list(self.field_dict.values())
 
     def __contains__(self, item):
         if isinstance(item, Field):
@@ -296,8 +297,10 @@ class Class(object):
 
         @rtype: list(L{Reference})
         """
-        def isRef(x): return isinstance(
-            x, Reference) and not isinstance(x, Collection)
+
+        def isRef(x):
+            return isinstance(x, Reference) and not isinstance(x, Collection)
+
         return list(filter(isRef, self.fields))
 
     @property
@@ -324,8 +327,7 @@ class Class(object):
         if name in self.field_dict:
             return self.field_dict[name]
         else:
-            raise ModelError("There is no field called %s in %s" %
-                             (name, self.name))
+            raise ModelError(f"There is no field called {name} in {self.name}")
 
     def isa(self, other):
         """
@@ -373,7 +375,7 @@ class ComposedClass(Class):
 
     @property
     def name(self):
-        return '_'.join(c.name for c in self.parts)
+        return "_".join(c.name for c in self.parts)
 
     @property
     def has_id(self):
@@ -398,7 +400,7 @@ class ComposedClass(Class):
         return all_parents + self.parts
 
 
-class Path(object):
+class Path:
     """
     A class representing a validated dotted string path
     ===================================================
@@ -430,7 +432,7 @@ class Path(object):
     relationships as well
     """
 
-    def __init__(self, path, model, subclasses={}):
+    def __init__(self, path, model, subclasses=None):
         """
         Constructor
         ===========
@@ -449,7 +451,7 @@ class Path(object):
         @type subclasses: dict
         """
         self.model = weakref.proxy(model)
-        self.subclasses = subclasses
+        self.subclasses = {} if subclasses is None else subclasses
         if isinstance(path, Class):
             self._string = path.name
             self.parts = [path]
@@ -461,8 +463,15 @@ class Path(object):
         return self._string
 
     def __repr__(self):
-        return ('<' + self.__module__ + "." + self.__class__.__name__ +
-                ": " + self._string + '>')
+        return (
+            "<"
+            + self.__module__
+            + "."
+            + self.__class__.__name__
+            + ": "
+            + self._string
+            + ">"
+        )
 
     def prefix(self):
         """
@@ -565,37 +574,36 @@ class Path(object):
 
     def __hash__(self):
         i = hash(str(self))
-        return (reduce(lambda a, b: a ^ b, [hash(k) ^ hash(v)
-                for k, v in list(self.subclasses.items())], i))
+        return reduce(
+            lambda a, b: a ^ b,
+            [hash(k) ^ hash(v) for k, v in list(self.subclasses.items())],
+            i,
+        )
 
 
-class ConstraintTree(object):
-
+class ConstraintTree:
     def __init__(self, op, left, right):
         self.op = op
         self.left = left
         self.right = right
 
     def __and__(self, other):
-        return ConstraintTree('AND', self, other)
+        return ConstraintTree("AND", self, other)
 
     def __or__(self, other):
-        return ConstraintTree('OR', self, other)
+        return ConstraintTree("OR", self, other)
 
     def __iter__(self):
         for n in [self.left, self.right]:
-            for subn in n:
-                yield subn
+            yield from n
 
-    def as_logic(self, codes=None, start='A'):
+    def as_logic(self, codes=None, start="A"):
         if codes is None:
-            codes = (chr(c) for c in range(ord(start), ord('Z')))
-        return ("(%s %s %s)" % (self.left.as_logic(codes),
-                self.op, self.right.as_logic(codes)))
+            codes = (chr(c) for c in range(ord(start), ord("Z")))
+        return f"({self.left.as_logic(codes)} {self.op} {self.right.as_logic(codes)})"
 
 
 class ConstraintNode(ConstraintTree):
-
     def __init__(self, *args, **kwargs):
         self.vargs = args
         self.kwargs = kwargs
@@ -603,19 +611,18 @@ class ConstraintNode(ConstraintTree):
     def __iter__(self):
         yield self
 
-    def as_logic(self, codes=None, start='A'):
+    def as_logic(self, codes=None, start="A"):
         if codes is None:
-            codes = (chr(c) for c in range(ord(start), ord('Z')))
+            codes = (chr(c) for c in range(ord(start), ord("Z")))
         return next(codes)
 
 
 class CodelessNode(ConstraintNode):
+    def as_logic(self, code=None, start="A"):
+        return ""
 
-    def as_logic(self, code=None, start='A'):
-        return ''
 
-
-class Column(object):
+class Column:
     """
     A representation of a path in a query that can be constrained
     =============================================================
@@ -624,10 +631,10 @@ class Column(object):
     close to a declarative style
     """
 
-    def __init__(self, path, model, subclasses={}, query=None, parent=None):
+    def __init__(self, path, model, subclasses=None, query=None, parent=None):
         self._model = model
         self._query = query
-        self._subclasses = subclasses
+        self._subclasses = {} if subclasses is None else subclasses
         self._parent = parent
         self.filter = self.where  # alias
         if isinstance(path, Path):
@@ -679,8 +686,7 @@ class Column(object):
             for row in q.rows():
                 yield row[0]
         else:
-            for obj in q:
-                yield obj
+            yield from q
 
     def __getattr__(self, name):
         if name in self._branches:
@@ -688,9 +694,14 @@ class Column(object):
         cld = self._path.get_class()
         if cld is not None:
             try:
-                fld = cld.get_field(name)
-                branch = Column(str(self) + "." + name, self._model,
-                                self._subclasses, self._query, self)
+                cld.get_field(name)
+                branch = Column(
+                    str(self) + "." + name,
+                    self._model,
+                    self._subclasses,
+                    self._query,
+                    self,
+                )
                 self._branches[name] = branch
                 return branch
             except ModelError as e:
@@ -702,9 +713,9 @@ class Column(object):
 
     def __mod__(self, other):
         if isinstance(other, tuple):
-            return ConstraintNode(str(self), 'LOOKUP', *other)
+            return ConstraintNode(str(self), "LOOKUP", *other)
         else:
-            return ConstraintNode(str(self), 'LOOKUP', str(other))
+            return ConstraintNode(str(self), "LOOKUP", str(other))
 
     def __rshift__(self, other):
         return CodelessNode(str(self), str(other))
@@ -740,14 +751,14 @@ class Column(object):
             return other.make_list_constraint(str(self), "NOT IN")
         elif isinstance(other, list):
             return ConstraintNode(str(self), "NONE OF", other)
-        raise TypeError("Invalid argument for xor: %r" % other)
+        raise TypeError(f"Invalid argument for xor: {other!r}")
 
     def in_(self, other):
         if hasattr(other, "make_list_constraint"):
             return other.make_list_constraint(str(self), "IN")
         elif isinstance(other, list):
             return ConstraintNode(str(self), "ONE OF", other)
-        raise TypeError("Invalid argument for in_: %r" % other)
+        raise TypeError(f"Invalid argument for in_: {other!r}")
 
     def __lt__(self, other):
         if isinstance(other, Column):
@@ -774,7 +785,7 @@ class Column(object):
         return ConstraintNode(str(self), ">=", other)
 
 
-class Model(object):
+class Model:
     """
     A class for representing the data model of an InterMine datawarehouse
     =====================================================================
@@ -797,11 +808,22 @@ class Model(object):
     data is available and how it is inter-related
     """
 
-    NUMERIC_TYPES = frozenset(["int", "Integer", "float", "Float",
-                               "double", "Double", "long",
-                               "Long", "short", "Short"])
+    NUMERIC_TYPES = frozenset(
+        [
+            "int",
+            "Integer",
+            "float",
+            "Float",
+            "double",
+            "Double",
+            "long",
+            "Long",
+            "short",
+            "Short",
+        ]
+    )
 
-    LOG = logging.getLogger('Model')
+    LOG = logging.getLogger("Model")
 
     def __init__(self, source, service=None):
         """
@@ -849,51 +871,62 @@ class Model(object):
             io = openAnything(source)
             src = io.read()
             # Handle binary and text streams equally.
-            if hasattr(src, 'decode'):
-                src = src.decode('utf8')
-            self.LOG.debug("model = [{0}]".format(src))
+            if hasattr(src, "decode"):
+                src = src.decode("utf8")
+            self.LOG.debug(f"model = [{src}]")
             doc = minidom.parseString(src)
-            for node in doc.getElementsByTagName('model'):
-                self.name = node.getAttribute('name')
-                self.package_name = node.getAttribute('package')
+            for node in doc.getElementsByTagName("model"):
+                self.name = node.getAttribute("name")
+                self.package_name = node.getAttribute("package")
                 assert node.nextSibling is None, "More than one model element"
                 error = "No model name or package name"
                 assert self.name and self.package_name, error
-                        
 
-            for c in doc.getElementsByTagName('class'):
-                class_name = c.getAttribute('name')
+            for c in doc.getElementsByTagName("class"):
+                class_name = c.getAttribute("name")
                 assert class_name, "Name not defined in" + c.toxml()
 
                 def strip_java_prefix(x):
-                    return re.sub(r'.*\.', '', x)
-                parents = [strip_java_prefix(p) for p in c.getAttribute(
-                    'extends').split(' ') if len(p)]
-                interface = c.getAttribute('is-interface') == 'true'
+                    return re.sub(r".*\.", "", x)
+
+                parents = [
+                    strip_java_prefix(p)
+                    for p in c.getAttribute("extends").split(" ")
+                    if len(p)
+                ]
+                interface = c.getAttribute("is-interface") == "true"
                 cl = Class(class_name, parents, self, interface)
-                self.LOG.debug('Created {0}'.format(cl.name))
-                for a in c.getElementsByTagName('attribute'):
-                    name = a.getAttribute('name')
-                    type_name = strip_java_prefix(a.getAttribute('type'))
+                self.LOG.debug(f"Created {cl.name}")
+                for a in c.getElementsByTagName("attribute"):
+                    name = a.getAttribute("name")
+                    type_name = strip_java_prefix(a.getAttribute("type"))
                     at = Attribute(name, type_name, cl)
                     cl.field_dict[name] = at
-                    self.LOG.debug('set {0}.{1}'.format(cl.name, at.name))
-                for r in c.getElementsByTagName('reference'):
-                    name = r.getAttribute('name')
-                    type_name = r.getAttribute('referenced-type')
-                    linked_field_name = r.getAttribute('reverse-reference')
+                    self.LOG.debug(f"set {cl.name}.{at.name}")
+                for r in c.getElementsByTagName("reference"):
+                    name = r.getAttribute("name")
+                    type_name = r.getAttribute("referenced-type")
+                    linked_field_name = r.getAttribute("reverse-reference")
                     ref = Reference(name, type_name, cl, linked_field_name)
                     cl.field_dict[name] = ref
-                    self.LOG.debug('set {0}.{1}'.format(cl.name, ref.name))
-                for co in c.getElementsByTagName('collection'):
-                    name = co.getAttribute('name')
-                    type_name = co.getAttribute('referenced-type')
-                    linked_field_name = co.getAttribute('reverse-reference')
+                    self.LOG.debug(f"set {cl.name}.{ref.name}")
+                for co in c.getElementsByTagName("collection"):
+                    name = co.getAttribute("name")
+                    type_name = co.getAttribute("referenced-type")
+                    linked_field_name = co.getAttribute("reverse-reference")
                     col = Collection(name, type_name, cl, linked_field_name)
                     cl.field_dict[name] = col
-                    self.LOG.debug('set {0}.{1}'.format(cl.name, col.name))
+                    self.LOG.debug(f"set {cl.name}.{col.name}")
                 self.classes[class_name] = cl
-        except Exception as error:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            KeyError,
+            AssertionError,
+            ExpatError,
+        ) as error:
             model_src = src if src is not None else source
             raise ModelParseError("Error parsing model", model_src, error)
         finally:
@@ -913,13 +946,15 @@ class Model(object):
         """
         for c in list(self.classes.values()):
             c.parent_classes = self.to_ancestry(c)
-            self.LOG.debug("{0.name} < {0.parent_classes}".format(c))
+            self.LOG.debug(f"{c.name} < {c.parent_classes}")
             for pc in c.parent_classes:
                 c.field_dict.update(pc.field_dict)
             for f in c.fields:
                 f.type_class = self.classes.get(f.type_name)
-                if (hasattr(f, 'reverse_reference_name') and
-                    f.reverse_reference_name != ''):
+                if (
+                    hasattr(f, "reverse_reference_name")
+                    and f.reverse_reference_name != ""
+                ):
                     rrn = f.reverse_reference_name
                     f.reverse_reference = f.type_class.field_dict[rrn]
 
@@ -935,12 +970,17 @@ class Model(object):
         @rtype: list(L{intermine.model.Class})
         """
         parents = cd.parents
-        self.LOG.debug('{0} < {1}'.format(cd.name, cd.parents))
-        def defined(x): return x is not None  # weeds out the java classes
-        def to_class(x): return self.classes.get(x)
+        self.LOG.debug(f"{cd.name} < {cd.parents}")
+
+        def defined(x):
+            return x is not None  # weeds out the java classes
+
+        def to_class(x):
+            return self.classes.get(x)
+
         ancestry = list(filter(defined, list(map(to_class, parents))))
         for ancestor in ancestry:
-            self.LOG.debug('{0} is ancestor of {1}'.format(ancestor, cd.name))
+            self.LOG.debug(f"{ancestor} is ancestor of {cd.name}")
             ancestry.extend(self.to_ancestry(ancestor))
         return ancestry
 
@@ -987,8 +1027,8 @@ class Model(object):
 
         @rtype: L{intermine.model.Class}
         """
-        if name.find(',') != -1:
-            names = name.split(',')
+        if name.find(",") != -1:
+            names = name.split(",")
             classes = [self.get_class(n) for n in names]
             return ComposedClass(classes, self)
         elif name.find(".") != -1:
@@ -1002,7 +1042,7 @@ class Model(object):
         else:
             raise ModelError("'" + name + "' is not a class in this model")
 
-    def make_path(self, path, subclasses={}):
+    def make_path(self, path, subclasses=None):
         """
         Return a path object for the given path string
         ==============================================
@@ -1021,7 +1061,7 @@ class Model(object):
         """
         return Path(path, self, subclasses)
 
-    def validate_path(self, path_string, subclasses={}):
+    def validate_path(self, path_string, subclasses=None):
         """
         Validate a path
         ===============
@@ -1045,10 +1085,11 @@ class Model(object):
             self.parse_path_string(path_string, subclasses)
             return True
         except PathParseError as e:
-            raise PathParseError("Error parsing '%s' (subclasses: %s)"
-                                 % (path_string, str(subclasses)), e)
+            raise PathParseError(
+                f"Error parsing '{path_string}' (subclasses: {subclasses!s})", e
+            )
 
-    def parse_path_string(self, path_string, subclasses={}):
+    def parse_path_string(self, path_string, subclasses=None):
         """
         Parse a path string into a list of descriptors - one for each section
         =====================================================================
@@ -1063,8 +1104,9 @@ class Model(object):
         @see: L{intermine.model.Model.validate_path}
         @see: L{intermine.model.Path}
         """
+        subclasses = {} if subclasses is None else subclasses
         descriptors = []
-        names = path_string.split('.')
+        names = path_string.split(".")
         root_name = names.pop(0)
 
         root_descriptor = self.get_class(root_name)
@@ -1080,7 +1122,7 @@ class Model(object):
             descriptors.append(field)
 
             if isinstance(field, Reference):
-                key = '.'.join([x.name for x in descriptors])
+                key = ".".join([x.name for x in descriptors])
                 if key in subclasses:
                     current_class = self.get_class(subclasses[key])
                 else:
@@ -1103,10 +1145,9 @@ class PathParseError(ModelError):
 
 
 class ModelParseError(ModelError):
-
     def __init__(self, message, source, cause=None):
         self.source = source
-        super(ModelParseError, self).__init__(message, cause)
+        super().__init__(message, cause)
 
     def __str__(self):
         base = repr(self.message) + ":" + repr(self.source)

@@ -1,151 +1,65 @@
-import requests
-import json
-from intermine.webservice import Service
-"""
-Functions for making use of registry data
-================================================
+"""Display information from the InterMine registry."""
 
-"""
+from intermine import _registry
+from intermine.webservice import Service
 
 
 def getVersion(mine):
-    """
-    A function to return the API version, release version and
-    InterMine version numbers
-    ================================================
-    example:
-
-        >>> from intermine import registry
-        >>> registry.getVersion('flymine')
-        >>> {'API Version:': '30', 'Release Version:': '48 2019 October',
-        'InterMine Version:': '4.1.0'}
-
-    """
-    link = "http://registry.intermine.org/service/instances/" + mine
-    try:
-        r = requests.get(link)
-        dict = json.loads(r.text)
-        return {
-            "API Version:": dict["instance"]["api_version"],
-            "Release Version:": dict["instance"]["release_version"],
-            "InterMine Version:": dict["instance"]["intermine_version"]
-        }
-    except KeyError:
+    """Return API, release, and InterMine version numbers for a mine."""
+    instance = _registry.get_instance(mine)
+    if instance is None:
         return "No such mine available"
+    return {
+        "API Version:": instance["api_version"],
+        "Release Version:": instance["release_version"],
+        "InterMine Version:": instance["intermine_version"],
+    }
 
 
 def getInfo(mine):
-    """
-    A function to get information about a mine
-    ================================================
-    example:
-
-        >>> from intermine import registry
-        >>> registry.getInfo('flymine')
-        Description:  An integrated database for Drosophila genomics
-        URL: https://www.flymine.org/flymine
-        API Version: 25
-        Release Version: 45.1 2017 August
-        InterMine Version: 1.8.5
-        Organisms:
-        D. melanogaster
-        Neighbours:
-        MODs
-
-    """
-    link = "http://registry.intermine.org/service/instances/" + mine
-    try:
-        r = requests.get(link)
-
-        dict = json.loads(r.text)
-        print("Description: " + dict["instance"]["description"])
-        print("URL: " + dict["instance"]["url"])
-        print("API Version: " + dict["instance"]["api_version"])
-        print("Release Version: " + dict["instance"]["release_version"])
-        print("InterMine Version: " + dict["instance"]["intermine_version"])
-        print("Organisms: "),
-        for organism in dict["instance"]["organisms"]:
-            print(organism),
-        print("Neighbours: "),
-        for neighbour in dict["instance"]["neighbours"]:
-            print(neighbour),
-        return None
-    except KeyError:
+    """Print a mine's description, versions, organisms, and neighbours."""
+    instance = _registry.get_instance(mine)
+    if instance is None:
         return "No such mine available"
+    for label, field in [
+        ("Description", "description"),
+        ("URL", "url"),
+        ("API Version", "api_version"),
+        ("Release Version", "release_version"),
+        ("InterMine Version", "intermine_version"),
+    ]:
+        print(label + ": " + str(instance[field]))
+    print("Organisms: ")
+    for organism in instance["organisms"]:
+        print(organism)
+    print("Neighbours: ")
+    for neighbour in instance["neighbours"]:
+        print(neighbour)
+    return None
 
 
 def getData(mine):
-    """
-    A function to get datasets corresponding to a mine
-    ================================================
-    example:
-
-        >>> from intermine import registry
-        >>> registry.getData('flymine')
-        Name: Affymetrix array: Drosophila1
-        Name: Affymetrix array: Drosophila2
-        Name: Affymetrix array: GeneChip Drosophila Genome 2.0 Array
-        Name: Affymetrix array: GeneChip Drosophila Genome Array
-        Name: Anoph-Expr data set
-        Name: BDGP cDNA clone data set.....
-
-
-    """
-    x = "http://registry.intermine.org/service/instances/" + mine
-    try:
-        r = requests.get(x)
-        dict = json.loads(r.text)
-        link = dict["instance"]["url"]
-        service = Service(link)
-        query = service.new_query("DataSet")
-        query.add_view("name", "url")
-        list = []
-
-        for row in query.rows():
-            try:
-                list.append(row["name"])
-
-            except KeyError:
-                print("No info available")
-        list.sort()
-        for i in range(len(list)):
-            print("Name: " + list[i])
-        return None
-    except KeyError:
+    """Print dataset names in alphabetical order for a mine."""
+    instance = _registry.get_instance(mine)
+    if instance is None:
         return "No such mine available"
+    service = Service(_registry.instance_url(instance))
+    query = service.new_query("DataSet")
+    query.add_view("name", "url")
+    names = [row["name"] for row in query.rows()]
+    for name in sorted(names):
+        print("Name: " + name)
+    return None
 
 
 def getMines(organism=None):
-    """
-    A function to get mines containing the organism
-    ================================================
-    example:
-
-        >>> from intermine import registry
-        >>> registry.getMines('D. melanogaster')
-        FlyMine
-        FlyMine Beta
-        XenMine
-
-    """
-    link = "http://registry.intermine.org/service/instances"
-
-    r = requests.get(link)
-    count = 0
-    dict = json.loads(r.text)
-    for i in range(len(dict["instances"])):
-        if organism is None:
-            print(dict["instances"][i]["name"])
-            count = count+1
-        else:
-            for j in range(len(dict["instances"][i]["organisms"])):
-                if dict["instances"][i]["organisms"][j] == organism:
-                    print(dict["instances"][i]["name"])
-                    count = count+1
-                elif dict["instances"][i]["organisms"][j] == " " + organism:
-                    print(dict["instances"][i]["name"])
-                    count = count+1
-    if(count == 0):
-        return "No such mine available"
-    else:
-        return None
+    """Print all mines, optionally filtered by organism."""
+    instances = _registry.request("GET", _registry.REGISTRY_URL).json()["instances"]
+    found = False
+    for instance in instances:
+        if organism is None or any(
+            candidate.strip() == organism for candidate in instance["organisms"]
+        ):
+            print(instance["name"])
+            found = True
+    return None if found else "No such mine available"

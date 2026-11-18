@@ -1,19 +1,16 @@
-from urllib.request import urlopen
 from io import StringIO
+from os import PathLike
+from os.path import isfile
+from urllib.request import urlopen
 
 
 def openAnything(source):
-    # Try to open with urllib (http, ftp, file url)
-    try:
+    if isinstance(source, str) and source.lower().startswith(
+        ("http:", "https:", "ftp:", "file:")
+    ):
         return urlopen(source)
-    except (ValueError, IOError, OSError):
-        pass
-
-    try:
+    if isinstance(source, PathLike) or isinstance(source, str) and isfile(source):
         return open(source)
-    except (IOError, OSError):
-        pass
-
     return StringIO(str(source))
 
 

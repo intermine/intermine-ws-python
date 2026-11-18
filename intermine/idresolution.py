@@ -1,24 +1,26 @@
 import json
-import weakref
 import time
+import weakref
+
+from intermine.errors import ServiceError
 
 
 def get_json(service, path, key):
     text = service.opener.read(service.root + path)
     data = json.loads(text)
-    if data['error'] is not None:
-        raise Exception(data['error'])
+    if data["error"] is not None:
+        raise ServiceError(data["error"])
     if key not in data:
-        raise Exception(key + " not returned from " + path)
+        raise ServiceError(key + " not returned from " + path)
     return data[key]
 
 
 ONE_MINUTE = 60
 
-COMPLETED = set(["SUCCESS", "ERROR"])
+COMPLETED = {"SUCCESS", "ERROR"}
 
 
-class Job(object):
+class Job:
     """
     A Representation of an Identifier Resolution Job
     ================================================
@@ -44,7 +46,7 @@ class Job(object):
         self.decay = Job.INITIAL_DECAY
         self.max_backoff = Job.MAX_BACKOFF
         if self.uid is None:
-            raise Exception("No uid found")
+            raise ServiceError("No uid found")
 
     def poll(self):
         """
@@ -66,8 +68,7 @@ class Job(object):
 
         @rtype: dict
         """
-        return get_json(self.service,
-                        "/ids/{0}/status".format(self.uid), "status")
+        return get_json(self.service, f"/ids/{self.uid}/status", "status")
 
     def delete(self):
         """
@@ -78,8 +79,8 @@ class Job(object):
         path = "/ids/" + self.uid
         response = self.service.opener.delete(self.service.root + path)
         response_data = json.loads(response)
-        if response_data['error'] is not None:
-            raise Exception(response_data['error'])
+        if response_data["error"] is not None:
+            raise ServiceError(response_data["error"])
 
     def fetch_results(self):
         """
@@ -87,5 +88,4 @@ class Job(object):
 
         @rtype String
         """
-        return get_json(self.service,
-                        "/ids/{0}/result".format(self.uid), "results")
+        return get_json(self.service, f"/ids/{self.uid}/result", "results")

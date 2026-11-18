@@ -55,6 +55,14 @@ The easiest way to install is to use pip:
   pip install intermine
 ```
 
+Runtime dependencies are installed automatically. For the optional plotting
+helpers, install `intermine[plots]`.
+
+Saved-query helpers use HTTPS registry discovery and send API tokens in the
+Authorization header. They reject insecure service URLs and redirects, and
+raise exceptions for authentication or transport failures. Call
+`query_manager.save_mine_and_token()` before using saved-query operations.
+
 The client is also available via [bioconda](https://anaconda.org/bioconda/intermine).
 
 Running the Tests:
