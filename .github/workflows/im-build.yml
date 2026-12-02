@@ -2,7 +2,13 @@ name: InterMine WS Python CI
 
 on:
   push:
-
+    paths:
+      - '**.py'
+      - .github/workflows/im-build.yml
+      - config/ci/init.sh
+      - 'tests/**'
+      - requirements.txt
+      - setup.py
 env:
   SOLR_VERSION: 8.6.2
 jobs:
