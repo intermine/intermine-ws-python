@@ -57,9 +57,7 @@ jobs:
       run: |
         set -euo pipefail
         sudo apt-get install -y libxml2-dev libxslt-dev python3-dev wait-for-it
-        python -m pip install --upgrade pip
-        pip install -U setuptools
-        pip install -r requirements.txt
+        ${GITHUB_WORKSPACE}/config/ci/init-python.sh
     - name: Install PostgreSQL client
       run: |
         set -euo pipefail
