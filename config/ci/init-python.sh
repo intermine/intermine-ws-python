@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-if [ "$#" != "1" ]; then
+if [ "$#" != "2" ]; then
    echo "Usage: $0 <workspace_dir> <python_executable>"
    exit 2
 fi
