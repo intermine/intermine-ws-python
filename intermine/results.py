@@ -1,13 +1,4 @@
-try:
-    import simplejson as json  # Prefer this as it is faster
-except ImportError:  # pragma: no cover
-    try:
-        import json
-    except ImportError:
-        raise ImportError("Could not find any JSON module to import - "
-                          + "please install simplejson or jsonlib to continue")
-
-import urllib
+import json
 import re
 import copy
 import base64
@@ -16,33 +7,21 @@ import logging
 from itertools import groupby
 from contextlib import closing
 
-P3K = sys.version_info >= (3, 0)
-
-logging.basicConfig()
-
-try:
-    # Python 2.x imports
-    from UserDict import UserDict
-    from urllib import urlencode
-    from urllib2 import urlopen
-    from urllib2 import HTTPError
-    from urllib2 import Request
-    from urlparse import urlparse
-    import httplib
-except ImportError:
-    # Python 3.x imports
-    from urllib.parse import urlencode
-    from urllib.parse import urlparse
-    from urllib.request import urlopen
-    from urllib.request import Request
-    from urllib.error import HTTPError
-    from collections import UserDict
-    import http.client as httplib
+from urllib.parse import urlencode
+from urllib.parse import urlparse
+from urllib.request import urlopen
+from urllib.request import Request
+from urllib.error import HTTPError
+from collections import UserDict
 
 from intermine.errors import WebserviceError
 from intermine.model import Attribute, Reference, Collection
 
 from intermine import VERSION
+
+P3K = sys.version_info >= (3, 0)
+
+logging.basicConfig()
 
 
 class EnrichmentLine(UserDict):
@@ -62,7 +41,7 @@ class EnrichmentLine(UserDict):
 
     def __getattr__(self, name):
         if name is not None:
-            key_name = name.replace('_', '-')
+            key_name = name.replace("_", "-")
             if key_name in list(self.keys()):
                 return self.data[key_name]
         raise AttributeError(name)
@@ -70,7 +49,7 @@ class EnrichmentLine(UserDict):
 
 class ResultObject(object):
     """
-    An object used to represent result records as returned in jsonobjects format
+    An object used to represent result records as returned in jsonobjects format  # noqa: E501
     ============================================================================
 
     These objects are backed by a row of data and the class descriptor that
@@ -88,12 +67,17 @@ class ResultObject(object):
     """
 
     def __init__(self, data, cld, view=[]):
-        stripped = [v[v.find(".") + 1:] for v in view]
+        stripped = [v[v.find(".") + 1 :] for v in view]
         self.selected_attributes = [v for v in stripped if "." not in v]
-        self.reference_paths = dict(((k, list(i)) for k, i in groupby(stripped, lambda x: x[:x.find(".") + 1])))
+        self.reference_paths = dict(
+            (
+                (k, list(i))
+                for k, i in groupby(stripped, lambda x: x[: x.find(".") + 1])
+            )
+        )
         self._data = data
         # Make sure this object has the most specific class desc. possible
-        class_name = data['class']
+        class_name = data["class"]
         if "class" not in data or cld.name == class_name:
             self._cld = cld
         else:  # this could be a composed class - behave accordingly.
@@ -103,14 +87,27 @@ class ResultObject(object):
 
     def __str__(self):
         dont_show = set(["objectId", "class"])
-        return "%s(%s)" % (self._cld.name, ",  ".join("%s = %r" % (k, v) for k, v in list(self._data.items())
-                                                      if not isinstance(v, dict) and not isinstance(v,
-                                                                                                    list) and k not in dont_show))
+        return "%s(%s)" % (
+            self._cld.name,
+            ",  ".join(
+                "%s = %r" % (k, v)
+                for k, v in list(self._data.items())
+                if not isinstance(v, dict)
+                and not isinstance(v, list)
+                and k not in dont_show
+            ),
+        )
 
     def __repr__(self):
         dont_show = set(["objectId", "class"])
-        return "%s(%s)" % (self._cld.name, ", ".join("%s = %r" % (k, getattr(self, k)) for k in list(self._data.keys())
-                                                     if k not in dont_show))
+        return "%s(%s)" % (
+            self._cld.name,
+            ", ".join(
+                "%s = %r" % (k, getattr(self, k))
+                for k in list(self._data.keys())
+                if k not in dont_show
+            ),
+        )
 
     def __getattr__(self, name):
         if name in self._attr_cache:
@@ -136,14 +133,19 @@ class ResultObject(object):
                 if data is None:
                     attr = []
                 else:
-                    attr = [ResultObject(x, fld.type_class, ref_paths) for x in data]
+                    attr = [
+                        ResultObject(x, fld.type_class, ref_paths)
+                        for x in data
+                    ]
             else:
                 if data is None:
                     attr = None
                 else:
                     attr = ResultObject(data, fld.type_class, ref_paths)
         else:
-            raise WebserviceError("Inconsistent model - This should never happen")
+            raise WebserviceError(
+                "Inconsistent model - This should never happen"
+            )
         self._attr_cache[name] = attr
         return attr
 
@@ -155,15 +157,18 @@ class ResultObject(object):
 
     @property
     def id(self):
-        """Return the internal DB identifier of this object. Or None if this is not an InterMine object"""
-        return self._data.get('objectId')
+        """
+        Return the internal DB identifier of this object. Or None if this is
+        not an InterMine object
+        """
+        return self._data.get("objectId")
 
     def _fetch_attr(self, fld):
         if fld.name in self.selected_attributes:
             return None  # Was originally selected - no point asking twice
         c = self._cld
         if "id" not in c:
-            return None  # Cannot reliably fetch anything without access to the objectId.
+            return None  # Cannot reliably fetch anything without access to the objectId.  # noqa: E501
         q = c.model.service.query(c, fld).where(id=self.id)
         r = q.first()
         return r._data[fld.name] if fld.name in r._data else None
@@ -173,7 +178,7 @@ class ResultObject(object):
             return None  # Was originally selected - no point asking twice.
         c = self._cld
         if "id" not in c:
-            return None  # Cannot reliably fetch anything without access to the objectId.
+            return None  # Cannot reliably fetch anything without access to the objectId.  # noqa: E501
         q = c.model.service.query(ref).outerjoin(ref).where(id=self.id)
         r = q.first()
         return r._data[ref.name] if ref.name in r._data else None
@@ -184,12 +189,12 @@ class ResultRow(object):
     An object for representing a row of data received back from the server.
     =======================================================================
 
-    ResultRows provide access to the fields of the row through index lookup. However,
-    for convenience both list indexes and dictionary keys can be used. So the
-    following all work:
+    ResultRows provide access to the fields of the row through index lookup.
+    However, for convenience both list indexes and dictionary keys can be used.
+    So the following all work:
 
         >>> # Assuming the view is "Gene.symbol", "Gene.organism.name":
-        >>> row[0] == row["symbol"] == row["Gene.symbol"] == row(0) == row("symbol")
+        >>> row[0] == row["symbol"] == row["Gene.symbol"] == row(0) == row("symbol")  # noqa: E501
         ... True
 
     """
@@ -219,7 +224,7 @@ class ResultRow(object):
         return self.index_map[key]
 
     def __str__(self):
-        root = re.sub("\..*$", "", self.views[0])
+        root = re.sub(r"\..*$", "", self.views[0])
         parts = [root + ":"]
         for view in self.views:
             short_form = re.sub("^[^.]+.", "", view)
@@ -294,15 +299,17 @@ class TableResultRow(ResultRow):
 
 
 def encode_str(s):
-    return s.encode('utf8') if hasattr(s, 'encode') else s
+    return s.encode("utf8") if hasattr(s, "encode") else s
 
 
 def decode_binary(b):
-    return b.decode('utf8') if hasattr(b, 'decode') else b
+    return b.decode("utf8") if hasattr(b, "decode") else b
 
 
 def encode_dict(input_d):
-    return dict((encode_str(k), encode_str(v)) for k, v in list(input_d.items()))
+    return dict(
+        (encode_str(k), encode_str(v)) for k, v in list(input_d.items())
+    )
 
 
 class ResultIterator(object):
@@ -330,13 +337,14 @@ class ResultIterator(object):
         Services are responsible for getting result iterators. You will
         not need to create one manually.
 
-        @param root: The root path (eg: "https://www.flymine.org/query/service")
+        @param root: The root path (eg: "https://www.flymine.org/query/service")  # noqa: E501
         @type root: string
         @param path: The resource path (eg: "/query/results")
         @type path: string
         @param params: The query parameters for this request
         @type params: dict
-        @param rowformat: One of "rr", "object", "count", "dict", "list", "tsv", "csv", "jsonrows", "jsonobjects", "json"
+        @param rowformat: One of "rr", "object", "count", "dict", "list", "tsv",
+            "csv", "jsonrows", "jsonobjects", "json"
         @type rowformat: string
         @param view: The output columns
         @type view: list
@@ -346,11 +354,15 @@ class ResultIterator(object):
         @raise ValueError: if the row format is incorrect
         @raise WebserviceError: if the request is unsuccessful
         """
-        if rowformat.startswith("object"):  # Accept "object", "objects", "objectformat", etc...
+        if rowformat.startswith(
+            "object"
+        ):  # Accept "object", "objects", "objectformat", etc...
             rowformat = "jsonobjects"  # these are synonymous
         if rowformat not in self.ROW_FORMATS:
-            raise ValueError("'%s' is not one of the valid row formats (%s)"
-                             % (rowformat, repr(list(self.ROW_FORMATS))))
+            raise ValueError(
+                "'%s' is not one of the valid row formats (%s)"
+                % (rowformat, repr(list(self.ROW_FORMATS)))
+            )
 
         self.row = ResultRow if service.version >= 8 else TableResultRow
 
@@ -359,7 +371,7 @@ class ResultIterator(object):
                 params.update({"format": "json"})
             else:
                 params.update({"format": "jsonrows"})
-        elif rowformat == 'tsv':
+        elif rowformat == "tsv":
             params.update({"format": "tab"})
         else:
             params.update({"format": rowformat})
@@ -393,9 +405,15 @@ class ResultIterator(object):
         Returns the internal iterator object.
         """
         con = self.opener.open(self.url, self.data)
-        identity = lambda x: x
-        flat_file_parser = lambda: FlatFileIterator(con, identity)
-        simple_json_parser = lambda: JSONIterator(con, identity)
+
+        def identity(x):
+            return x
+
+        def flat_file_parser():
+            return FlatFileIterator(con, identity)
+
+        def simple_json_parser():
+            return JSONIterator(con, identity)
 
         try:
             reader = {
@@ -404,12 +422,20 @@ class ResultIterator(object):
                 "count": flat_file_parser,
                 "json": simple_json_parser,
                 "jsonrows": simple_json_parser,
-                "list": lambda: JSONIterator(con, lambda x: self.row(x, self.view).to_l()),
-                "rr": lambda: JSONIterator(con, lambda x: self.row(x, self.view)),
-                "dict": lambda: JSONIterator(con, lambda x: self.row(x, self.view).to_d()),
-                "jsonobjects": lambda: JSONIterator(con, lambda x: ResultObject(x, self.cld, self.view))
+                "list": lambda: JSONIterator(
+                    con, lambda x: self.row(x, self.view).to_l()
+                ),
+                "rr": lambda: JSONIterator(
+                    con, lambda x: self.row(x, self.view)
+                ),
+                "dict": lambda: JSONIterator(
+                    con, lambda x: self.row(x, self.view).to_d()
+                ),
+                "jsonobjects": lambda: JSONIterator(
+                    con, lambda x: ResultObject(x, self.cld, self.view)
+                ),
             }.get(self.rowformat)()
-        except Exception as e:
+        except Exception:
             raise Exception("Couldn't get iterator for " + self.rowformat)
         return reader
 
@@ -476,7 +502,7 @@ class JSONIterator(object):
     This iterator can be used as the sub iterator in a ResultIterator
     """
 
-    LOG = logging.getLogger('JSONIterator')
+    LOG = logging.getLogger("JSONIterator")
 
     def __init__(self, connection, parser):
         """
@@ -510,14 +536,16 @@ class JSONIterator(object):
 
     def parse_header(self):
         """Reads out the header information from the connection"""
-        self.LOG.debug('Connection = {0}'.format(self.connection))
+        self.LOG.debug("Connection = {0}".format(self.connection))
         try:
             line = decode_binary(next(self.connection)).strip()
             self.header += line
             if not line.endswith('"results":['):
                 self.parse_header()
         except StopIteration:
-            raise WebserviceError("The connection returned a bad header" + self.header)
+            raise WebserviceError(
+                "The connection returned a bad header" + self.header
+            )
 
     def check_return_status(self):
         """
@@ -535,7 +563,8 @@ class JSONIterator(object):
         info = None
         try:
             info = json.loads(container)
-        except:
+        except:  # noqa: E722
+            # TODO: Handle named exception here
             raise WebserviceError("Error parsing JSON container: " + container)
 
         if not info["wasSuccessful"]:
@@ -551,18 +580,22 @@ class JSONIterator(object):
         try:
             line = decode_binary(next(self.connection))
             if line.startswith("]"):
-                self.footer += line;
+                self.footer += line
                 for otherline in self.connection:
                     self.footer += line
                 self.check_return_status()
             else:
-                line = line.strip().strip(',')
+                line = line.strip().strip(",")
                 if len(line) > 0:
                     try:
                         row = json.loads(line)
                     except json.decoder.JSONDecodeError as e:
-                        raise WebserviceError("Error parsing line from results: '"
-                                              + line + "' - " + str(e))
+                        raise WebserviceError(
+                            "Error parsing line from results: '"
+                            + line
+                            + "' - "
+                            + str(e)
+                        )
                     next_row = self.parser(row)
         except StopIteration:
             raise WebserviceError("Connection interrupted")
@@ -575,9 +608,13 @@ class JSONIterator(object):
 
 
 def encode_headers(headers):
-    return dict((k.encode('ascii') if isinstance(k, unicode) else k, \
-                 v.encode('ascii') if isinstance(v, unicode) else v) \
-                for k, v in list(headers.items()))
+    return dict(
+        (
+            k.encode("ascii") if isinstance(k, str) else k,
+            v.encode("ascii") if isinstance(v, str) else v,
+        )
+        for k, v in list(headers.items())
+    )
 
 
 class InterMineURLOpener(object):
@@ -587,7 +624,10 @@ class InterMineURLOpener(object):
 
     Provides user agent and authentication headers, and handling of errors
     """
-    USER_AGENT = "InterMine-Client-{0}/python-{1}".format(VERSION, sys.version_info)
+
+    USER_AGENT = "InterMine-Client-{0}/python-{1}".format(
+        VERSION, sys.version_info
+    )
     PLAIN_TEXT = "text/plain"
     JSON = "application/json"
 
@@ -602,12 +642,14 @@ class InterMineURLOpener(object):
         """
         self.token = token
         if credentials and len(credentials) == 2:
-            encoded = '{0}:{1}'.format(*credentials).encode('utf8')
-            base64string = 'Basic {0}'.format(base64.encodebytes(encoded)[:-1].decode('ascii'))
+            encoded = "{0}:{1}".format(*credentials).encode("utf8")
+            base64string = "Basic {0}".format(
+                base64.encodebytes(encoded)[:-1].decode("ascii")
+            )
             self.auth_header = base64string
             self.using_authentication = True
         elif self.token is not None:
-            token_header = 'Token {0}'.format(self.token)
+            token_header = "Token {0}".format(self.token)
             self.auth_header = token_header
             self.using_authentication = True
         else:
@@ -622,13 +664,13 @@ class InterMineURLOpener(object):
         return clone
 
     def headers(self, content_type=None, accept=None):
-        h = {'UserAgent': self.USER_AGENT}
+        h = {"UserAgent": self.USER_AGENT}
         if self.using_authentication:
-            h['Authorization'] = self.auth_header
+            h["Authorization"] = self.auth_header
         if content_type is not None:
-            h['Content-Type'] = content_type
+            h["Content-Type"] = content_type
         if accept is not None:
-            h['Accept'] = accept
+            h["Accept"] = accept
         return h
 
     def post_plain_text(self, url, body):
@@ -637,12 +679,14 @@ class InterMineURLOpener(object):
     def post_content(self, url, body, mimetype, charset="utf-8"):
         content_type = "{0}; charset={1}".format(mimetype, charset)
 
-        with closing(self.open(url, body, {'Content-Type': content_type})) as f:
+        with closing(
+            self.open(url, body, {"Content-Type": content_type})
+        ) as f:
             return f.read()
 
     def open(self, url, data=None, headers=None, method=None):
         url = self.prepare_url(url)
-        buff = data if data is None else bytearray(data, 'utf8')
+        buff = data if data is None else bytearray(data, "utf8")
         hs = self.headers()
         if headers is not None:
             hs.update(headers)
@@ -652,15 +696,19 @@ class InterMineURLOpener(object):
         try:
             return urlopen(req)
         except HTTPError as e:
-            args = (url, e, e.code,  # The next two lines are python2.6 workarounds
-                    e.reason if hasattr(e, 'reason') else None,
-                    e.headers if hasattr(e, 'headers') else None)
+            args = (
+                url,
+                e,
+                e.code,  # The next two lines are python2.6 workarounds
+                e.reason if hasattr(e, "reason") else None,
+                e.headers if hasattr(e, "headers") else None,
+            )
             handler = {
                 400: self.http_error_400,
                 401: self.http_error_401,
                 403: self.http_error_403,
                 404: self.http_error_404,
-                500: self.http_error_500
+                500: self.http_error_500,
             }.get(e.code, self.http_error_default)
             handler(*args)
 
@@ -670,7 +718,8 @@ class InterMineURLOpener(object):
             return decode_binary(content)
 
     def prepare_url(self, url):
-        # Generally unnecessary these days - will be deprecated one of these days.
+        # Generally unnecessary these days - will be deprecated one of these
+        # days.
         if self.token:
             token_param = urlencode(encode_dict(dict(token=self.token)))
             o = urlparse(url)
@@ -682,11 +731,14 @@ class InterMineURLOpener(object):
         return url
 
     def delete(self, url):
-        with closing(self.open(url, method='DELETE')) as f:
+        with closing(self.open(url, method="DELETE")) as f:
             return f.read()
 
     def http_error_default(self, url, fp, errcode, errmsg, headers):
-        """Re-implementation of http_error_default, with content now supplied by default"""
+        """
+        Re-implementation of http_error_default, with content now supplied by
+        default
+        """
         content = fp.read()
         fp.close()
         raise WebserviceError(errcode, errmsg, content)
@@ -705,17 +757,20 @@ class InterMineURLOpener(object):
         fp.close()
         try:
             message = json.loads(content)["error"]
-        except:
+        except:  # noqa: E722
+            # TODO: Handle named exception here
             message = content
-        raise WebserviceError("There was a problem with our request", errcode, errmsg, message)
+        raise WebserviceError(
+            "There was a problem with our request", errcode, errmsg, message
+        )
 
     def http_error_401(self, url, fp, errcode, errmsg, headers, data=None):
         """
         Handle 401 HTTP errors, attempting to return informative error messages
         =======================================================================
 
-        401 errors indicate we don't have sufficient permission for the resource
-        we requested - usually a list or a tempate
+        401 errors indicate we don't have sufficient permission for the
+        resource we requested - usually a list or a tempate
 
         @raise WebserviceError: in all circumstances
 
@@ -724,17 +779,24 @@ class InterMineURLOpener(object):
         fp.close()
         if self.using_authentication:
             auth = self.auth_header
-            raise WebserviceError("Insufficient permissions - {0}".format(auth), errcode, errmsg, content)
+            raise WebserviceError(
+                "Insufficient permissions - {0}".format(auth),
+                errcode,
+                errmsg,
+                content,
+            )
         else:
-            raise WebserviceError("No permissions - not logged in", errcode, errmsg, content)
+            raise WebserviceError(
+                "No permissions - not logged in", errcode, errmsg, content
+            )
 
     def http_error_403(self, url, fp, errcode, errmsg, headers, data=None):
         """
         Handle 403 HTTP errors, attempting to return informative error messages
         =======================================================================
 
-        401 errors indicate we don't have sufficient permission for the resource
-        we requested - usually a list or a tempate
+        401 errors indicate we don't have sufficient permission for the
+        resource we requested - usually a list or a tempate
 
         @raise WebserviceError: in all circumstances
 
@@ -743,20 +805,25 @@ class InterMineURLOpener(object):
         fp.close()
         try:
             message = json.loads(content)["error"]
-        except:
+        except:  # noqa: E722
+            # TODO: Handle named exception here
             message = content
         if self.using_authentication:
-            raise WebserviceError("Insufficient permissions", errcode, errmsg, message)
+            raise WebserviceError(
+                "Insufficient permissions", errcode, errmsg, message
+            )
         else:
-            raise WebserviceError("No permissions - not logged in", errcode, errmsg, message)
+            raise WebserviceError(
+                "No permissions - not logged in", errcode, errmsg, message
+            )
 
     def http_error_404(self, url, fp, errcode, errmsg, headers, data=None):
         """
         Handle 404 HTTP errors, attempting to return informative error messages
         =======================================================================
 
-        404 errors indicate that the requested resource does not exist - usually
-        a template that is not longer available.
+        404 errors indicate that the requested resource does not exist -
+        usually a template that is not longer available.
 
         @raise WebserviceError: in all circumstances
 
@@ -765,7 +832,8 @@ class InterMineURLOpener(object):
         fp.close()
         try:
             message = json.loads(content)["error"]
-        except:
+        except:  # noqa: E722
+            # TODO: Handle named exception here
             message = content
         raise WebserviceError("Missing resource", errcode, errmsg, message)
 
@@ -774,8 +842,8 @@ class InterMineURLOpener(object):
         Handle 500 HTTP errors, attempting to return informative error messages
         =======================================================================
 
-        500 errors indicate that the server borked during the request - ie: it wasn't
-        our fault.
+        500 errors indicate that the server borked during the request - ie: it
+        wasn't our fault.
 
         @raise WebserviceError: in all circumstances
 
@@ -784,6 +852,9 @@ class InterMineURLOpener(object):
         fp.close()
         try:
             message = json.loads(content)["error"]
-        except:
+        except:  # noqa: E722
+            # TODO: Handle named exception here
             message = content
-        raise WebserviceError("Internal server error", errcode, errmsg, message)
+        raise WebserviceError(
+            "Internal server error", errcode, errmsg, message
+        )

@@ -1,6 +1,7 @@
 import requests
 import json
 from intermine.webservice import Service
+
 """
 Functions for making use of registry data
 ================================================
@@ -28,7 +29,7 @@ def getVersion(mine):
         return {
             "API Version:": dict["instance"]["api_version"],
             "Release Version:": dict["instance"]["release_version"],
-            "InterMine Version:": dict["instance"]["intermine_version"]
+            "InterMine Version:": dict["instance"]["intermine_version"],
         }
     except KeyError:
         return "No such mine available"
@@ -136,16 +137,16 @@ def getMines(organism=None):
     for i in range(len(dict["instances"])):
         if organism is None:
             print(dict["instances"][i]["name"])
-            count = count+1
+            count = count + 1
         else:
             for j in range(len(dict["instances"][i]["organisms"])):
                 if dict["instances"][i]["organisms"][j] == organism:
                     print(dict["instances"][i]["name"])
-                    count = count+1
+                    count = count + 1
                 elif dict["instances"][i]["organisms"][j] == " " + organism:
                     print(dict["instances"][i]["name"])
-                    count = count+1
-    if(count == 0):
+                    count = count + 1
+    if count == 0:
         return "No such mine available"
     else:
         return None

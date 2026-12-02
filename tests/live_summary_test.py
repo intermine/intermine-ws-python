@@ -2,13 +2,15 @@ from intermine.webservice import Service
 import unittest
 import sys
 import os
+
 sys.path.insert(0, os.getcwd())
 
 
 class LiveSummaryTest(unittest.TestCase):
 
     TEST_ROOT = os.getenv(
-        "TESTMODEL_URL", "http://localhost:8080/intermine-demo/service")
+        "TESTMODEL_URL", "http://localhost:8080/intermine-demo/service"
+    )
     SERVICE = Service(TEST_ROOT)
 
     QUERY = SERVICE.select("Employee.*", "department.name")
@@ -43,5 +45,5 @@ class LiveSummaryTest(unittest.TestCase):
         self.assertEqual(q.summarise("age"), q.summarize("age"))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

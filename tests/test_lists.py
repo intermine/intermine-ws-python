@@ -1,6 +1,4 @@
-import unittest
-
-from intermine.webservice import *
+from intermine.webservice import Service
 from intermine.lists.list import List
 
 from tests.test_core import WebserviceTest
@@ -43,6 +41,7 @@ class TestLists(WebserviceTest):  # pragma: no cover
 
         def alter_type():
             list_a.list_type = "foo"
+
         self.assertRaises(AttributeError, alter_size)
         self.assertRaises(AttributeError, alter_type)
 

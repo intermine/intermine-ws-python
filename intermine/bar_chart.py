@@ -1,14 +1,12 @@
-from lxml import etree
 import json
+from lxml import etree
+
 try:
     import urllib.request as req
 except ImportError:
     import urllib as req
-from lxml import etree
 
 from intermine.webservice import Service
-from math import log
-import json
 import requests
 import numpy as np
 import pandas as pd
@@ -35,13 +33,12 @@ def save_mine_and_token(m, t):
         m = requests.get(src)
         data = json.loads(m.text)
         obj = data["instance"]["url"]
-        obj = data["instance"]["url"] + "/service/user/queries?token=" + \
-            token
+        obj = data["instance"]["url"] + "/service/user/queries?token=" + token
         try:
             # tests if token is valid by checking if object 'obj' exists
             o = requests.get(obj)
             data = json.loads(o.text)
-            obj = data['queries'].keys()
+            obj = data["queries"].keys()
             # checks the type fo exception
         except Exception as ex:
             template = "An exception of type {0} occurred."
@@ -91,23 +88,26 @@ def plot_go_vs_p(list_name):
     x = identifier
     # Plot the figure.
 
-    ax = y.plot(kind='bar')
-    ax.set_title('GO Term vs p-value (Label: Gene count)')
-    ax.set_xlabel('GO Term')
-    ax.set_ylabel('p_value')
-    ax.set_xticklabels(x, rotation='horizontal')
-
-    rects = ax.patches
+    ax = y.plot(kind="bar")
+    ax.set_title("GO Term vs p-value (Label: Gene count)")
+    ax.set_xlabel("GO Term")
+    ax.set_ylabel("p_value")
+    ax.set_xticklabels(x, rotation="horizontal")
 
     def autolabel(rects, ax):
         i = 0
         for rect in rects:
-            x = rect.get_x() + rect.get_width()/2.
+            x = rect.get_x() + rect.get_width() / 2.0
             y = rect.get_height()
-            ax.annotate(gene_count[i], (x, y), xytext=(0, 5),
-                        textcoords="offset points",
-                        ha='center', va='bottom')
-            i = i+1
+            ax.annotate(
+                gene_count[i],
+                (x, y),
+                xytext=(0, 5),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
+            i = i + 1
 
     autolabel(ax.patches, ax)
 
@@ -158,23 +158,26 @@ def plot_go_vs_count(list_name):
 
     # Plot the figure.
 
-    ax = y.plot(kind='bar')
-    ax.set_title('GO Term vs Count (Label: Annotation)')
-    ax.set_xlabel('GO Term')
-    ax.set_ylabel('Number of Genes')
-    ax.set_xticklabels(x, rotation='horizontal')
-
-    rects = ax.patches
+    ax = y.plot(kind="bar")
+    ax.set_title("GO Term vs Count (Label: Annotation)")
+    ax.set_xlabel("GO Term")
+    ax.set_ylabel("Number of Genes")
+    ax.set_xticklabels(x, rotation="horizontal")
 
     def autolabel(rects, ax):
         i = 0
         for rect in rects:
-            x = rect.get_x() + rect.get_width()/2.
+            x = rect.get_x() + rect.get_width() / 2.0
             y = rect.get_height()
-            ax.annotate(annotation_count[i], (x, y), xytext=(0, 5),
-                        textcoords="offset points",
-                        ha='center', va='bottom')
-            i = i+1
+            ax.annotate(
+                annotation_count[i],
+                (x, y),
+                xytext=(0, 5),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
+            i = i + 1
 
     autolabel(ax.patches, ax)
     ax.margins(y=0.1)
@@ -190,13 +193,16 @@ def get_query(xml):
     link = "http://registry.intermine.org/service/instances/" + mine
     r = requests.get(link)
     dict = json.loads(r.text)
-    link = dict["instance"]["url"] + "/service/query/results?query=" + \
-        req.pathname2url(xml)
+    link = (
+        dict["instance"]["url"]
+        + "/service/query/results?query="
+        + req.pathname2url(xml)
+    )
     r = requests.get(link)
-    list = (r.text).split('\n')
-    for i in range(0, len(list)-1):
-        list[i] = list[i].split('\t')
-    return (list)
+    list = (r.text).split("\n")
+    for i in range(0, len(list) - 1):
+        list[i] = list[i].split("\t")
+    return list
 
 
 def query_to_barchart_log(xml, resp):
@@ -219,41 +225,44 @@ def query_to_barchart_log(xml, resp):
     """
     list = get_query(xml)
     root = etree.fromstring(xml)
-    store = root.attrib['view']
-    store = store.split(' ')
+    store = root.attrib["view"]
+    store = store.split(" ")
     x_val = []
     y_val = []
-    for i in range(0, len(list)-1):
+    for i in range(0, len(list) - 1):
         x_val.append(list[i][1])
         y_val.append(float(list[i][2]))
 
-    if resp == 'true':
+    if resp == "true":
         y_val = np.log(y_val)
         y_val = np.round_(y_val, 2)
 
     y = pd.Series(y_val)
     x = pd.Series(x_val)
 
-    ax = y.plot(kind='bar')
+    ax = y.plot(kind="bar")
     ax.set_title(list[0][0])
     ax.set_xlabel(store[1])
-    if resp == 'true':
-        ax.set_ylabel('log(' + store[2] + ')')
+    if resp == "true":
+        ax.set_ylabel("log(" + store[2] + ")")
     else:
         ax.set_ylabel(store[2])
-    ax.set_xticklabels(x, rotation='vertical')
-
-    rects = ax.patches
+    ax.set_xticklabels(x, rotation="vertical")
 
     def autolabel(rects, ax):
         i = 0
         for rect in rects:
-            x = rect.get_x() + rect.get_width()/2.
+            x = rect.get_x() + rect.get_width() / 2.0
             y = rect.get_height()
-            ax.annotate(y_val[i], (x, y), xytext=(0, 5),
-                        textcoords="offset points",
-                        ha='center', va='bottom')
-            i = i+1
+            ax.annotate(
+                y_val[i],
+                (x, y),
+                xytext=(0, 5),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+            )
+            i = i + 1
 
     autolabel(ax.patches, ax)
 

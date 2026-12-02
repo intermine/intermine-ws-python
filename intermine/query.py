@@ -4,7 +4,6 @@ import re
 from copy import deepcopy
 from pandas import DataFrame
 from xml.dom import minidom, getDOMImplementation
-from pandas import DataFrame
 
 from intermine.util import openAnything, ReadableException
 from intermine.pathfeatures import PathDescription, Join, SortOrder
@@ -48,7 +47,9 @@ class Query(object):
         >>> service = Service("https://www.flymine.org/query/service")
         >>> query = service.new_query()
         >>>
-        >>> query.add_view("Gene.symbol", "Gene.pathways.name", "Gene.proteins.symbol")
+        >>> query.add_view(
+        >>>     "Gene.symbol", "Gene.pathways.name", "Gene.proteins.symbol"
+        >>> )
         >>> query.add_sort_order("Gene.pathways.name")
         >>>
         >>> query.add_constraint("Gene", "LOOKUP", "eve")
@@ -72,7 +73,9 @@ class Query(object):
 
     OR, for a more SQL-alchemy, ORM style:
 
-        >>> for gene in s.query(s.model.Gene).filter(s.model.Gene.symbol == ["zen", "H", "eve"]).add_columns(s.model.Gene.alleles):
+        >>> for gene in s.query(s.model.Gene).filter(
+        >>>     s.model.Gene.symbol == ["zen", "H", "eve"]
+        >>> ).add_columns(s.model.Gene.alleles):
         ...    handle(gene)
 
     Query objects represent structured requests for information over the
@@ -152,11 +155,15 @@ class Query(object):
     Note I can freely mix attributes and references, as long as every view ends
     in an attribute (a meaningful value). As a short-cut I can also write:
 
-        >>> query.add_views("Gene.name", "Gene.length", "Gene.proteins.sequence.length")
+        >>> query.add_views(
+        >>>     "Gene.name", "Gene.length", "Gene.proteins.sequence.length"
+        >>> )
 
     or:
 
-        >>> query.add_views("Gene.name Gene.length Gene.proteins.sequence.length")
+        >>> query.add_views(
+        >>>     "Gene.name Gene.length Gene.proteins.sequence.length"
+        >>> )
 
     They are all equivalent. You can also use common SQL style shortcuts such
     as "*" for all attribute fields:
@@ -213,7 +220,9 @@ class Query(object):
 
     Putting it all together:
 
-       >>> query.add_view("Gene.name", "Gene.length", "Gene.proteins.sequence.length")
+       >>> query.add_view(
+       >>>     "Gene.name", "Gene.length", "Gene.proteins.sequence.length"
+       >>> )
        >>> query.add_constraint("Gene.organism.name", "=", "D. melanogaster")
        >>> query.add_constraint("Gene.proteins.sequence.length", "<", 500)
        >>> query.add_constraint("Gene.symbol", "ONE OF", ["eve", "zen", "h"])
@@ -266,7 +275,7 @@ class Query(object):
 
         >>> for row in query.rows()
         ...       print row.to_d
-        {"Gene.name":"even skipped","Gene.length":"1359","Gene.proteins.sequence.length":"376"}
+        {"Gene.name":"even skipped","Gene.length":"1359","Gene.proteins.sequence.length":"376"}  # noqa: E501
 
 
     If you just want the raw results, for printing to a file, or for piping to
@@ -329,7 +338,8 @@ class Query(object):
     TRAILING_OP_PATTERN = re.compile("\\s*(and|or)\\s*$", re.I)
     LEADING_OP_PATTERN = re.compile("^\\s*(and|or)\\s*", re.I)
     ORPHANED_OP_PATTERN = re.compile(
-        "(?:\\(\\s*(?:and|or)\\s*|\\s*(?:and|or)\\s*\\))", re.I)
+        "(?:\\(\\s*(?:and|or)\\s*|\\s*(?:and|or)\\s*\\))", re.I
+    )
 
     def __init__(self, model, service=None, validate=True, root=None):
         """
@@ -358,11 +368,15 @@ class Query(object):
         else:
             self.root = model.make_path(root).root
 
-        self.name = ''
-        self.description = ''
+        self.name = ""
+        self.description = ""
         self.service = service
-        self.prefetch_depth = service.prefetch_depth if service is not None else 1
-        self.prefetch_id_only = service.prefetch_id_only if service is not None else False
+        self.prefetch_depth = (
+            service.prefetch_depth if service is not None else 1
+        )
+        self.prefetch_id_only = (
+            service.prefetch_id_only if service is not None else False
+        )
         self.do_verification = validate
         self.path_descriptions = []
         self.joins = []
@@ -447,56 +461,62 @@ class Query(object):
         doc = minidom.parse(f)
         f.close()
 
-        queries = doc.getElementsByTagName('query')
+        queries = doc.getElementsByTagName("query")
         if len(queries) != 1:
             raise QueryParseError(
-                "wrong number of queries in xml. " +
-                "Only one <query> element is allowed. Found %d" % len(queries))
+                "wrong number of queries in xml. "
+                + "Only one <query> element is allowed. Found %d"
+                % len(queries)
+            )
         q = queries[0]
-        obj.name = q.getAttribute('name')
-        obj.description = q.getAttribute('longDescription')
-        obj.add_view(q.getAttribute('view'))
-        for p in q.getElementsByTagName('pathDescription'):
-            path = p.getAttribute('pathString')
-            description = p.getAttribute('description')
+        obj.name = q.getAttribute("name")
+        obj.description = q.getAttribute("longDescription")
+        obj.add_view(q.getAttribute("view"))
+        for p in q.getElementsByTagName("pathDescription"):
+            path = p.getAttribute("pathString")
+            description = p.getAttribute("description")
             obj.add_path_description(path, description)
-        for j in q.getElementsByTagName('join'):
-            path = j.getAttribute('path')
-            style = j.getAttribute('style')
+        for j in q.getElementsByTagName("join"):
+            path = j.getAttribute("path")
+            style = j.getAttribute("style")
             obj.add_join(path, style)
-        for c in q.getElementsByTagName('constraint'):
+        for c in q.getElementsByTagName("constraint"):
             args = {}
-            args['path'] = c.getAttribute('path')
-            if args['path'] is None:
+            args["path"] = c.getAttribute("path")
+            if args["path"] is None:
                 if c.parentNode.tagName != "node":
                     msg = "Constraints must have a path"
                     raise QueryParseError(msg)
-                args['path'] = c.parentNode.getAttribute('path')
-            args['op'] = c.getAttribute('op')
-            args['value'] = c.getAttribute('value')
-            args['code'] = c.getAttribute('code')
-            args['subclass'] = c.getAttribute('type')
-            args['editable'] = c.getAttribute('editable')
-            args['optional'] = c.getAttribute('switchable')
-            args['extra_value'] = c.getAttribute('extraValue')
-            args['loopPath'] = c.getAttribute('loopPath')
+                args["path"] = c.parentNode.getAttribute("path")
+            args["op"] = c.getAttribute("op")
+            args["value"] = c.getAttribute("value")
+            args["code"] = c.getAttribute("code")
+            args["subclass"] = c.getAttribute("type")
+            args["editable"] = c.getAttribute("editable")
+            args["optional"] = c.getAttribute("switchable")
+            args["extra_value"] = c.getAttribute("extraValue")
+            args["loopPath"] = c.getAttribute("loopPath")
             values = []
-            for val_e in c.getElementsByTagName('value'):
+            for val_e in c.getElementsByTagName("value"):
                 texts = []
                 for node in val_e.childNodes:
                     if node.nodeType == node.TEXT_NODE:
                         texts.append(node.data)
-                values.append(' '.join(texts))
+                values.append(" ".join(texts))
             if len(values) > 0:
                 args["values"] = values
-            args = dict((k, v) for k, v in list(args.items())
-                        if v is not None and v != '')
+            args = dict(
+                (k, v)
+                for k, v in list(args.items())
+                if v is not None and v != ""
+            )
             if "loopPath" in args:
                 args["op"] = {"=": "IS", "!=": "IS NOT"}.get(args["op"])
             con = obj.add_constraint(**args)
             if not con:
-                raise ConstraintError("error adding constraint with args: " +
-                                      args)
+                raise ConstraintError(
+                    "error adding constraint with args: " + args
+                )
 
         def group(iterator, count):
             itr = iter(iterator)
@@ -506,10 +526,12 @@ class Query(object):
                 except StopIteration:
                     return
 
-        if q.getAttribute('sortOrder') is not None:
-            sos = Query.SO_SPLIT_PATTERN.split(q.getAttribute('sortOrder'))
+        if q.getAttribute("sortOrder") is not None:
+            sos = Query.SO_SPLIT_PATTERN.split(q.getAttribute("sortOrder"))
             if len(sos) == 1:
-                if sos[0] in obj.views:  # Be tolerant of irrelevant sort-orders
+                if (
+                    sos[0] in obj.views
+                ):  # Be tolerant of irrelevant sort-orders
                     obj.add_sort_order(sos[0])
             else:
                 sos.pop()  # Get rid of empty string at end
@@ -517,8 +539,8 @@ class Query(object):
                     if path in obj.views:  # Be tolerant of irrelevant so.
                         obj.add_sort_order(path, direction)
 
-        if q.getAttribute('constraintLogic') is not None:
-            obj._set_questionable_logic(q.getAttribute('constraintLogic'))
+        if q.getAttribute("constraintLogic") is not None:
+            obj._set_questionable_logic(q.getAttribute("constraintLogic"))
 
         obj.verify()
 
@@ -549,7 +571,8 @@ class Query(object):
                 pattern = re.compile(left + "\\s*" + right, re.I)
                 logic = pattern.sub(repl, logic)
         logic = Query.ORPHANED_OP_PATTERN.sub(
-            lambda x: "(" if "(" in x.group(0) else ")", logic)
+            lambda x: "(" if "(" in x.group(0) else ")", logic
+        )
         logic = logic.strip().lstrip()
         logic = Query.LEADING_OP_PATTERN.sub("", logic)
         logic = Query.TRAILING_OP_PATTERN.sub("", logic)
@@ -557,11 +580,17 @@ class Query(object):
             if len(logic) > 0 and logic not in ["and", "or"]:
                 self.set_logic(logic)
         except Exception as e:
-            raise Exception("Error parsing logic string " + repr(
-                questionable_logic) + " (which is " + repr(
-                    logic) + " after irrelevant codes have been removed)"
-                            + " with available codes: " + repr(
-                                list(used_codes)) + " because: " + e.message)
+            raise Exception(
+                "Error parsing logic string "
+                + repr(questionable_logic)
+                + " (which is "
+                + repr(logic)
+                + " after irrelevant codes have been removed)"
+                + " with available codes: "
+                + repr(list(used_codes))
+                + " because: "
+                + e.message
+            )
 
     def __str__(self):
         """Return the XML serialisation of this query"""
@@ -682,9 +711,11 @@ class Query(object):
                         def add_f(x):
                             return p + "." + x.name
 
-                        vs = [p + ".id"] if id_only and cd.has_id else [
-                            add_f(a) for a in cd.attributes
-                        ]
+                        vs = (
+                            [p + ".id"]
+                            if id_only and cd.has_id
+                            else [add_f(a) for a in cd.attributes]
+                        )
                         next_level = level - 1
                         rs_and_cs = list(cd.references) + list(cd.collections)
                         for r in rs_and_cs:
@@ -692,7 +723,8 @@ class Query(object):
                             if next_level:
                                 self.outerjoin(rp)
                             vs.extend(
-                                expand(rp, next_level, self.prefetch_id_only))
+                                expand(rp, next_level, self.prefetch_id_only)
+                            )
                         return vs
                     else:
                         return []
@@ -716,8 +748,9 @@ class Query(object):
                     trimmed = re.sub("\\.\\*$", "", path)
                 else:
                     trimmed = path
-                self.root = self.model.make_path(trimmed,
-                                                 self.get_subclass_dict()).root
+                self.root = self.model.make_path(
+                    trimmed, self.get_subclass_dict()
+                ).root
             return path
         else:
             if path.startswith(self.root.name):
@@ -753,8 +786,9 @@ class Query(object):
         for path in views:
             path = self.model.make_path(path, self.get_subclass_dict())
             if not path.is_attribute():
-                raise ConstraintError("'" + str(path) +
-                                      "' does not represent an attribute")
+                raise ConstraintError(
+                    "'" + str(path) + "' does not represent an attribute"
+                )
 
     def add_constraint(self, *args, **kwargs):
         """
@@ -787,7 +821,8 @@ class Query(object):
             else:
                 try:
                     con = self.constraint_factory.make_constraint(
-                        *args[0].vargs, **args[0].kwargs)
+                        *args[0].vargs, **args[0].kwargs
+                    )
                 except AttributeError:
                     con = args[0]
         else:
@@ -832,7 +867,7 @@ class Query(object):
             for conset in cons:
                 codeds = c.coded_constraints
                 lstr = str(c.get_logic()) + " AND " if codeds else ""
-                start_c = chr(ord(codeds[-1].code) + 1) if codeds else 'A'
+                start_c = chr(ord(codeds[-1].code) + 1) if codeds else "A"
                 for con in conset:
                     c.add_constraint(*con.vargs, **con.kwargs)
                 try:
@@ -855,7 +890,8 @@ class Query(object):
         Also available as Query.c
         """
         return self.model.column(
-            self.prefix_path(str(col)), self.get_subclass_dict(), self)
+            self.prefix_path(str(col)), self.get_subclass_dict(), self
+        )
 
     def verify_constraint_paths(self, cons=None):
         """
@@ -887,53 +923,73 @@ class Query(object):
         for con in cons:
             pathA = self.model.make_path(con.path, self.get_subclass_dict())
             if isinstance(con, constraints.RangeConstraint):
-                # No verification done on these, beyond checking its path, of course.
+                # No verification done on these, beyond checking its path, of
+                # course.
                 pass
             elif isinstance(con, constraints.IsaConstraint):
                 if pathA.get_class() is None:
                     raise ConstraintError(
-                        "'" + str(pathA) +
-                        "' does not represent a class, or a reference to a class"
+                        "'"
+                        + str(pathA)
+                        + "' does not represent a class, or a reference to a class"  # noqa: E501
                     )
                 for c in con.values:
                     if c not in self.model.classes:
-                        raise ConstraintError("Illegal constraint: " + repr(
-                            con) + " '" + str(c) +
-                                              "' is not a class in this model")
+                        raise ConstraintError(
+                            "Illegal constraint: "
+                            + repr(con)
+                            + " '"
+                            + str(c)
+                            + "' is not a class in this model"
+                        )
             elif isinstance(con, constraints.TernaryConstraint):
                 if pathA.get_class() is None:
                     raise ConstraintError(
-                        "'" + str(pathA) +
-                        "' does not represent a class, or a reference to a class"
+                        "'"
+                        + str(pathA)
+                        + "' does not represent a class, or a reference to a class"  # noqa: E501
                     )
             elif isinstance(con, constraints.BinaryConstraint) or isinstance(
-                    con, constraints.MultiConstraint):
+                con, constraints.MultiConstraint
+            ):
                 if not pathA.is_attribute():
-                    raise ConstraintError("'" + str(pathA) +
-                                          "' does not represent an attribute")
+                    raise ConstraintError(
+                        "'" + str(pathA) + "' does not represent an attribute"
+                    )
             elif isinstance(con, constraints.SubClassConstraint):
-                pathB = self.model.make_path(con.subclass,
-                                             self.get_subclass_dict())
+                pathB = self.model.make_path(
+                    con.subclass, self.get_subclass_dict()
+                )
                 if not pathB.get_class().isa(pathA.get_class()):
-                    raise ConstraintError("'" + con.subclass +
-                                          "' is not a subclass of '" + con.path
-                                          + "'")
+                    raise ConstraintError(
+                        "'"
+                        + con.subclass
+                        + "' is not a subclass of '"
+                        + con.path
+                        + "'"
+                    )
             elif isinstance(con, constraints.LoopConstraint):
-                pathB = self.model.make_path(con.loopPath,
-                                             self.get_subclass_dict())
+                pathB = self.model.make_path(
+                    con.loopPath, self.get_subclass_dict()
+                )
                 for path in [pathA, pathB]:
                     if not path.get_class():
-                        raise ConstraintError("'" + str(path) +
-                                              "' does not refer to an object")
-                (classA, classB) = (pathA.get_class(), pathB.get_class())
+                        raise ConstraintError(
+                            "'" + str(path) + "' does not refer to an object"
+                        )
+                classA, classB = (pathA.get_class(), pathB.get_class())
                 if not classA.isa(classB) and not classB.isa(classA):
                     raise ConstraintError(
-                        "the classes are of incompatible types: " + str(
-                            classA) + "," + str(classB))
+                        "the classes are of incompatible types: "
+                        + str(classA)
+                        + ","
+                        + str(classB)
+                    )
             elif isinstance(con, constraints.ListConstraint):
                 if not pathA.get_class():
-                    raise ConstraintError("'" + str(pathA) +
-                                          "' does not refer to an object")
+                    raise ConstraintError(
+                        "'" + str(pathA) + "' does not refer to an object"
+                    )
 
     @property
     def constraints(self):
@@ -950,7 +1006,8 @@ class Query(object):
         @rtype: list(Constraint)
         """
         ret = sorted(
-            list(self.constraint_dict.values()), key=lambda con: con.code)
+            list(self.constraint_dict.values()), key=lambda con: con.code
+        )
         ret.extend(self.uncoded_constraints)
         return ret
 
@@ -968,8 +1025,11 @@ class Query(object):
         if code in self.constraint_dict:
             return self.constraint_dict[code]
         else:
-            raise ConstraintError("There is no constraint with the code '" +
-                                  code + "' on this query")
+            raise ConstraintError(
+                "There is no constraint with the code '"
+                + code
+                + "' on this query"
+            )
 
     def add_join(self, *args, **kwargs):
         """
@@ -1048,7 +1108,9 @@ class Query(object):
 
         example::
 
-            query.add_path_description("Gene.proteins.proteinDomains", "Protein Domain")
+            query.add_path_description(
+                "Gene.proteins.proteinDomains", "Protein Domain"
+            )
 
         This allows you to alias the components of long paths to
         improve the way they display column headers in a variety of
@@ -1090,7 +1152,7 @@ class Query(object):
         Returns the list of constraints that have a code
         ================================================
 
-        Query.coded_constraints S{->} list(intermine.constraints.CodedConstraint)
+        Query.coded_constraints S{->} list(intermine.constraints.CodedConstraint)  # noqa: E501
 
         This returns an up to date list of the constraints that can
         be used in a logic expression. The only kind of constraint
@@ -1099,7 +1161,8 @@ class Query(object):
         @rtype: list(L{intermine.constraints.CodedConstraint})
         """
         return sorted(
-            list(self.constraint_dict.values()), key=lambda con: con.code)
+            list(self.constraint_dict.values()), key=lambda con: con.code
+        )
 
     def get_logic(self):
         """
@@ -1173,8 +1236,13 @@ class Query(object):
         logic_codes = set(logic.get_codes())
         for con in self.coded_constraints:
             if con.code not in logic_codes:
-                raise QueryError("Constraint " + con.code + repr(
-                    con) + " is not mentioned in the logic: " + str(logic))
+                raise QueryError(
+                    "Constraint "
+                    + con.code
+                    + repr(con)
+                    + " is not mentioned in the logic: "
+                    + str(logic)
+                )
 
     def get_default_sort_order(self):
         """
@@ -1266,13 +1334,15 @@ class Query(object):
         for so in so_elems:
             p = self.model.make_path(so.path, self.get_subclass_dict())
             if p.prefix() not in from_paths:
-                raise QueryError("Sort order element %s is not in the query" %
-                                 so.path)
+                raise QueryError(
+                    "Sort order element %s is not in the query" % so.path
+                )
 
     def _from_paths(self):
         scd = self.get_subclass_dict()
         froms = set(
-            [self.model.make_path(x, scd).prefix() for x in self.views])
+            [self.model.make_path(x, scd).prefix() for x in self.views]
+        )
         for c in self.constraints:
             p = self.model.make_path(c.path, scd)
             if p.is_attribute():
@@ -1377,7 +1447,7 @@ class Query(object):
         @rtype: L{intermine.webservice.ResultIterator}
 
         @raise WebserviceError: if the request is unsuccessful
-        """
+        """  # noqa: E501
 
         to_run = self.clone()
 
@@ -1405,21 +1475,10 @@ class Query(object):
 
         view = to_run.views
         cld = to_run.root
-        if (row == "dataframe"):
+        if row == "dataframe":
             row = "dict"
 
         return to_run.service.get_results(path, params, row, view, cld)
-
-    def dataframe(self, start=0, size=None):
-        dict = {}
-        query = self.results(row="dict", start=start, size=size)
-        for i in query.view:
-            dict[i] = []
-        for row in query:
-            for i in dict:
-                dict[i].append(row[i])
-        df = DataFrame(data=dict)
-        return df
 
     def rows(self, start=0, size=None, row="rr"):
         """
@@ -1453,7 +1512,7 @@ class Query(object):
         @type start: int
         @param size: The maximum number of results to return (default = all)
         @type size: int
-        @rtype: dataframe<pandas.core.frame.DataFrame> 
+        @rtype: dataframe<pandas.core.frame.DataFrame>
 
         """
         dict = {}
@@ -1472,7 +1531,9 @@ class Query(object):
         ================================================
 
         Usage::
-            >>> query = service.select("Gene.*", "organism.*").where("Gene", "IN", "my-list")
+            >>> query = service.select(
+            >>>     "Gene.*", "organism.*").where("Gene", "IN", "my-list")
+            >>> )
             >>> print query.summarise("length")["average"]
             ... 12345.67890
             >>> print query.summarise("organism.name")["Drosophila simulans"]
@@ -1500,7 +1561,8 @@ class Query(object):
         L{results}.
         """
         p = self.model.make_path(
-            self.prefix_path(summary_path), self.get_subclass_dict())
+            self.prefix_path(summary_path), self.get_subclass_dict()
+        )
         results = self.results(summary_path=summary_path, **kwargs)
         if p.end.type_name in Model.NUMERIC_TYPES:
             return dict((k, float(v)) for k, v in list(next(results).items()))
@@ -1525,9 +1587,10 @@ class Query(object):
                 return ret
         else:
             c = self.count()
-            if (c != 1):
-                raise QueryError("Result size is not one: got %d results" %
-                                 (c))
+            if c != 1:
+                raise QueryError(
+                    "Result size is not one: got %d results" % (c)
+                )
             else:
                 return self.first(row)
 
@@ -1590,8 +1653,9 @@ class Query(object):
         try:
             return int(count_str)
         except ValueError:
-            raise ResultError("Server returned a non-integer count: " +
-                              count_str)
+            raise ResultError(
+                "Server returned a non-integer count: " + count_str
+            )
 
     def get_list_upload_uri(self):
         """
@@ -1665,8 +1729,8 @@ class Query(object):
         Implementation of trait that allows use of these objects in list
         constraints
         """
-        l = self.service.create_list(self)
-        return ConstraintNode(path, op, l.name)
+        ll = self.service.create_list(self)
+        return ConstraintNode(path, op, ll.name)
 
     def to_query_params(self):
         """
@@ -1681,7 +1745,7 @@ class Query(object):
 
         """
         xml = self.to_xml()
-        params = {'query': xml}
+        params = {"query": xml}
         return params
 
     def to_Node(self):
@@ -1699,13 +1763,13 @@ class Query(object):
         doc = impl.createDocument(None, "query", None)
         query = doc.documentElement
 
-        query.setAttribute('name', self.name)
-        query.setAttribute('model', self.model.name)
-        query.setAttribute('view', ' '.join(self.views))
-        query.setAttribute('sortOrder', str(self.get_sort_order()))
-        query.setAttribute('longDescription', self.description)
+        query.setAttribute("name", self.name)
+        query.setAttribute("model", self.model.name)
+        query.setAttribute("view", " ".join(self.views))
+        query.setAttribute("sortOrder", str(self.get_sort_order()))
+        query.setAttribute("longDescription", self.description)
         if len(self.coded_constraints) > 1:
-            query.setAttribute('constraintLogic', str(self.get_logic()))
+            query.setAttribute("constraintLogic", str(self.get_logic()))
 
         for c in self.children():
             element = doc.createElement(c.child_type)
@@ -1768,14 +1832,23 @@ class Query(object):
         """
         newobj = self.__class__(self.model)
         for attr in [
-                "joins", "views", "_sort_order_list", "_logic",
-                "path_descriptions", "constraint_dict", "uncoded_constraints"
+            "joins",
+            "views",
+            "_sort_order_list",
+            "_logic",
+            "path_descriptions",
+            "constraint_dict",
+            "uncoded_constraints",
         ]:
             setattr(newobj, attr, deepcopy(getattr(self, attr)))
 
         for attr in [
-                "name", "description", "service", "do_verification",
-                "constraint_factory", "root"
+            "name",
+            "description",
+            "service",
+            "do_verification",
+            "constraint_factory",
+            "root",
         ]:
             setattr(newobj, attr, getattr(self, attr))
         return newobj
@@ -1834,8 +1907,8 @@ class Template(Query):
         """
         super(Template, self).__init__(*args, **kwargs)
         self.constraint_factory = constraints.TemplateConstraintFactory()
-        self.title = ''
-        self.user_name = ''
+        self.title = ""
+        self.user_name = ""
         self.view_types = []
 
     def clone(self):
@@ -1886,14 +1959,16 @@ class Template(Query):
         doc = minidom.parse(f)
         f.close()
 
-        templates = doc.getElementsByTagName('template')
+        templates = doc.getElementsByTagName("template")
         if len(templates) != 1:
-            raise QueryParseError("wrong number of templates in xml. " +
-                                  "Only one <template> element is allowed. " +
-                                  "Found %d" % len(templates))
+            raise QueryParseError(
+                "wrong number of templates in xml. "
+                + "Only one <template> element is allowed. "
+                + "Found %d" % len(templates)
+            )
         t = templates[0]
-        obj.title = t.getAttribute('title')
-        for data_type in t.getAttribute('dataTypes').split(' '):
+        obj.title = t.getAttribute("title")
+        for data_type in t.getAttribute("dataTypes").split(" "):
             obj.view_types.append(data_type)
 
         obj.verify()
@@ -1927,17 +2002,18 @@ class Template(Query):
         parameters needed by the templates results service. These
         are slightly more complex:
             - name: The template's name
-            - for each constraint: (where [i] is an integer incremented for each constraint)
+            - for each constraint: (where [i] is an integer incremented for
+                each constraint)
                 - constraint[i]: the path
                 - op[i]:         the operator
                 - value[i]:      the value
                 - code[i]:       the code
-                - extra[i]:      the extra value for ternary constraints (optional)
+                - extra[i]:      the extra value for ternary constraints (optional)  # noqa: E501
 
 
         @rtype: dict
         """
-        p = {'name': self.name, 'userName': self.user_name}
+        p = {"name": self.name, "userName": self.user_name}
         i = 1
         for c in self.editable_constraints:
             if not c.switched_on:
@@ -1992,8 +2068,10 @@ class Template(Query):
             con = clone.get_constraint(code)
             if not con.editable:
                 raise ConstraintError(
-                    "There is a constraint '" + code +
-                    "' on this query, but it is not editable")
+                    "There is a constraint '"
+                    + code
+                    + "' on this query, but it is not editable"
+                )
             try:
                 for key, value in list(options.items()):
                     setattr(con, key, value)
