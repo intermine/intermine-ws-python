@@ -1,0 +1,26 @@
+---
+# yamllint disable rule:line-length
+name: Pre-commit checks
+# yamllint disable-line rule:truthy
+on:
+    push:
+        paths:
+            - '**.py'
+            - .github/workflows/precommit.yml
+            - config/ci/init-python.sh
+            - requirements.txt
+            - setup.py
+jobs:
+    precommit-checks:
+        runs-on: ubuntu-22.04
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-python@v7
+              with:
+                  python-version: "3.11"
+            - name: Pre-commit checks
+              run: |
+                  set -euo pipefail
+                  config/ci/init-python.sh ${GITHUB_WORKSPACE) $(which python3)
+                  pip install pre-commit
+                  pre-commit run --all-files
