@@ -590,9 +590,11 @@ class ListManager(object):
         list_names = []
         for ll in lists:
             try:
+                ll.list_type  # TODO: Not obvious that this is a necessary step
                 list_names.append(ll.name)
             except AttributeError:
                 try:
+                    ll.model  # TODO: Not obvious that this is a necessary step
                     list_names.append(self.create_list(ll).name)
                 except AttributeError:
                     list_names.append(str(ll))
