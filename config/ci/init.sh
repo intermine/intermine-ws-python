@@ -62,8 +62,6 @@ ${PYTHON} "${INTERMINE_DIR}"/config/lib/install_intermine.py
 # We will need a fully operational web-application
 echo '#---> Building and releasing web application to test against'
 (cd "${TESTMINE_DIR}" && ./setup.sh "${INTERMINE_DIR}")
-# Travis is so slow
-sleep 90 # let webapp startup
 
 # Warm up the keyword search by requesting results, but ignoring the results
 wget -O - "${TESTMODEL_URL}/service/search" > /dev/null
