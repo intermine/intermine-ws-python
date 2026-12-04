@@ -33,6 +33,14 @@ echo "#---> Running unit tests"
 sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists intermine-demo
 sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists userprofile-demo
 
+# From main Intermine tests but may be associated with test user
+sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists notxmltest
+sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists truncunittest
+sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists flatmodetest
+sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists fulldatatest
+sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists userprofile-test
+sudo -E -u postgres dropdb -h "$PSQL_HOST" --if-exists unittest
+
 sudo -E -u postgres dropuser -h "${PSQL_HOST}" --if-exists test
 sudo -E -u postgres createuser -h "${PSQL_HOST}" test
 sudo -E -u postgres psql -h "${PSQL_HOST}" -c "alter user test with encrypted password 'test';"
@@ -54,8 +62,6 @@ ${PYTHON} "${INTERMINE_DIR}"/config/lib/install_intermine.py
 # We will need a fully operational web-application
 echo '#---> Building and releasing web application to test against'
 (cd "${TESTMINE_DIR}" && ./setup.sh "${INTERMINE_DIR}")
-# Travis is so slow
-sleep 90 # let webapp startup
 
 # Warm up the keyword search by requesting results, but ignoring the results
 wget -O - "${TESTMODEL_URL}/service/search" > /dev/null

@@ -1,6 +1,7 @@
 import requests
 from lxml import etree
 import json
+
 try:
     import urllib.request as req
 except ImportError:
@@ -31,7 +32,7 @@ def save_mine_and_token(m, t):
     mine = m
     token = t
     # if no tests are taking place
-    if mine != 'mock':
+    if mine != "mock":
         # source of the request
         src = "http://registry.intermine.org/service/instances/" + mine
         try:
@@ -39,13 +40,16 @@ def save_mine_and_token(m, t):
             m = requests.get(src)
             data = json.loads(m.text)
             obj = data["instance"]["url"]
-            obj = data["instance"]["url"] + "/service/user/queries?token=" + \
-                token
+            obj = (
+                data["instance"]["url"]
+                + "/service/user/queries?token="
+                + token
+            )
             try:
                 # tests if token is valid by checking if object 'obj' exists
                 o = requests.get(obj)
                 data = json.loads(o.text)
-                obj = data['queries'].keys()
+                obj = data["queries"].keys()
                 # checks the type fo exception
             except Exception as ex:
                 template = "An exception of type {0} occurred."
@@ -70,8 +74,8 @@ def get_all_query_names():
 
     """
     # mock dict for tests
-    if mine == 'mock':
-        dict = {'queries': {'query1': 1}}
+    if mine == "mock":
+        dict = {"queries": {"query1": 1}}
     else:
         # source of the initial request
         x = "http://registry.intermine.org/service/instances/" + mine
@@ -87,7 +91,7 @@ def get_all_query_names():
     count = 0
     # list where output is stored
     result = []
-    for key in dict['queries'].keys():
+    for key in dict["queries"].keys():
         count = count + 1
         # appends the names in result
         result.append(key)
@@ -112,21 +116,26 @@ def get_query(name):
 
     """
     # mock dict for testing
-    if mine == 'mock':
-        if name == 'query1':
-            ans = 'c1, c2'
+    if mine == "mock":
+        if name == "query1":
+            ans = "c1, c2"
         else:
-            ans = '<saved-queries></saved-queries>'
+            ans = "<saved-queries></saved-queries>"
     else:
         # source of the initial request
         x = "http://registry.intermine.org/service/instances/" + mine
         r = requests.get(x)
         dict = json.loads(r.text)
-        link = dict["instance"]["url"] + "/service/user/queries?filter=" + \
-            name + "&format=xml&token=" + token
+        link = (
+            dict["instance"]["url"]
+            + "/service/user/queries?filter="
+            + name
+            + "&format=xml&token="
+            + token
+        )
         r = requests.get(link)
         ans = r.text
-    if ans == '<saved-queries></saved-queries>':
+    if ans == "<saved-queries></saved-queries>":
         return "No such query available"
     else:
         return ans
@@ -145,8 +154,8 @@ def delete_query(name):
 
     """
     # mock z for testing
-    if mine == 'mock':
-        z = {'queries': {'query1': 1, 'query2': 2}}
+    if mine == "mock":
+        z = {"queries": {"query1": 1, "query2": 2}}
     else:
         # source of the initial request
         x = "http://registry.intermine.org/service/instances/" + mine
@@ -159,7 +168,7 @@ def delete_query(name):
         z = json.loads(r.text)
     # checks if query name exists
     count = 0
-    for key in z['queries'].keys():
+    for key in z["queries"].keys():
         if key == name:
             count = count + 1
     if count == 0:
@@ -167,11 +176,16 @@ def delete_query(name):
 
     else:
         # returns just a message for tests
-        if mine == 'mock':
+        if mine == "mock":
             return name + " is deleted"
         else:
-            link = dict["instance"]["url"] + "/service/user/queries/" + name +\
-             "?token=" + token
+            link = (
+                dict["instance"]["url"]
+                + "/service/user/queries/"
+                + name
+                + "?token="
+                + token
+            )
             requests.delete(link)
             return name + " is deleted"
 
@@ -194,8 +208,8 @@ def post_query(value):
     # parsing
     root = etree.fromstring(value)
     # mock raw for testing
-    if mine == 'mock':
-        raw = {'queries': {'query1': 1, 'query2': 2}}
+    if mine == "mock":
+        raw = {"queries": {"query1": 1, "query2": 2}}
     else:
         # source of the initial request
         x = "http://registry.intermine.org/service/instances/" + mine
@@ -213,38 +227,41 @@ def post_query(value):
         r = requests.get(link)
         raw = json.loads(r.text)
     count = 0
-    for key in raw['queries'].keys():
-        if key == root.attrib['name']:
+    for key in raw["queries"].keys():
+        if key == root.attrib["name"]:
             count = count + 1
             print("The query name exists")
-            try:
-                resp = input("Do you want to replace the old query? [y/n]")
-            except NameError:
-                resp = raw_input("Please enter response again [y/n]")
-            if resp == 'y':
+            resp = input("Do you want to replace the old query? [y/n]")
+            if resp == "y":
                 count = 0
 
     if count == 0:
         # mock raw for testing
-        if mine == 'mock':
-            raw = {'queries': {'query1': 1, 'query2': 2, 'query3': 3}}
+        if mine == "mock":
+            raw = {"queries": {"query1": 1, "query2": 2, "query3": 3}}
         else:
-            link = dict["instance"]["url"] + "/service/user/queries?" + \
-                paramName + "=" + \
-                req.pathname2url(value) + "&token=" + token
+            link = (
+                dict["instance"]["url"]
+                + "/service/user/queries?"
+                + paramName
+                + "="
+                + req.pathname2url(value)
+                + "&token="
+                + token
+            )
             requests.put(link)
             r = requests.get(link)
             raw = json.loads(r.text)
         flag = 0
-        for key in raw['queries'].keys():
-            if key == root.attrib['name']:
+        for key in raw["queries"].keys():
+            if key == root.attrib["name"]:
                 flag = 1
         if flag == 0:
             print("Note: name should contain no special symbol\
             and should be defined first")
             return "Incorrect format"
         else:
-            return root.attrib['name'] + " is posted"
+            return root.attrib["name"] + " is posted"
 
     else:
-        print("Use a query name other than " + root.attrib['name'])
+        print("Use a query name other than " + root.attrib["name"])

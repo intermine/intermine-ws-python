@@ -2,7 +2,6 @@ import threading
 import time
 import os
 import posixpath
-import urllib
 from socket import socket
 
 try:
@@ -23,10 +22,10 @@ class SilentRequestHandler(SimpleHTTPRequestHandler):  # pragma: no cover
         """Use the file's location instead of cwd"""
         # abandon query parameters
         self.silent = SilentRequestHandler.silent
-        path = path.split('?', 1)[0]
-        path = path.split('#', 1)[0]
+        path = path.split("?", 1)[0]
+        path = path.split("#", 1)[0]
         path = posixpath.normpath(unquote(path))
-        words = path.split('/')
+        words = path.split("/")
         words = filter(None, words)
         path = os.path.dirname(__file__)
         for word in words:
@@ -54,13 +53,13 @@ class TestServer(threading.Thread):  # pragma: no cover
         self.http = None
         # Try and get a free port number
         sock = socket()
-        sock.bind(('', 0))
+        sock.bind(("", 0))
         self.port = sock.getsockname()[1]
         sock.close()
 
     def run(self):
         protocol = "HTTP/1.0"
-        server_address = ('', self.port)
+        server_address = ("", self.port)
 
         SilentRequestHandler.protocol_version = protocol
         SilentRequestHandler.silent = self.silent
@@ -73,7 +72,7 @@ class TestServer(threading.Thread):  # pragma: no cover
         self.join()
 
 
-if __name__ == '__main__':  # pragma: no cover
+if __name__ == "__main__":  # pragma: no cover
     server = TestServer(silent=False)
     server.start()
     for number in range(1, 20):

@@ -2,13 +2,19 @@ name: InterMine WS Python CI
 
 on:
   push:
-
+    paths:
+      - '**.py'
+      - .github/workflows/im-build.yml
+      - config/ci/init.sh
+      - 'tests/**'
+      - requirements.txt
+      - setup.py
 env:
   SOLR_VERSION: 8.6.2
 jobs:
   build:
 
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     services:
       # Label used to access the service container
@@ -25,16 +31,16 @@ jobs:
         ports:
           - 5432:5432
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up JDK 11
-      uses: actions/setup-java@v2
+    - uses: actions/checkout@v6
+    - name: Set up JDK 8
+      uses: actions/setup-java@v5
       with:
-        distribution: 'temurin'
-        java-version: '11'
-    - name: Set up python 3.10
-      uses: actions/setup-python@v5
+        distribution: 'zulu'
+        java-version: '8'
+    - name: Set up python 3.11
+      uses: actions/setup-python@v7
       with:
-        python-version: '3.10'
+        python-version: '3.11'
     - name: Setup Apache Solr
       uses: DhavalGojiya/setup-solr-action@v1.2.0
       with:
@@ -51,9 +57,7 @@ jobs:
       run: |
         set -euo pipefail
         sudo apt-get install -y libxml2-dev libxslt-dev python3-dev wait-for-it
-        python -m pip install --upgrade pip
-        pip install -U setuptools
-        pip install -r requirements.txt
+        ${GITHUB_WORKSPACE}/config/ci/init-python.sh ${GITHUB_WORKSPACE} $(which python3)
     - name: Install PostgreSQL client
       run: |
         set -euo pipefail

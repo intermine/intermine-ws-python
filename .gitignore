@@ -1,12 +1,16 @@
+# Python
+
 *.pyc
 __pycache__
 bin
+build
 dist
+intermine.egg-info/
+MANIFEST
+
 .tox
 current-docs.zip
 intermine-docs-1.00.03.zip
-build
-MANIFEST
 .idea
 
 # CI
@@ -15,3 +19,9 @@ server/
 
 solr-*.tgz
 solr-*/
+
+# Emacs
+*~
+
+# Silver searcher
+.ignore
